@@ -482,6 +482,11 @@ cdef class MarketDataService(CCPType):
             object monitor_id=None,
             str monitor_name=None
     ):
+        # A bare id passed positionally (the historical call shape) binds to
+        # `monitor`; route it to `monitor_id` instead of dereferencing it.
+        if monitor is not None and monitor_id is None and monitor_name is None and not hasattr(monitor, 'monitor_id'):
+            monitor_id, monitor = monitor, None
+
         if monitor_id is not None:
             pass
         elif monitor_name is not None:

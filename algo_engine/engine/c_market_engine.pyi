@@ -377,6 +377,8 @@ class MarketDataService:
         Remove a monitor from the service.
 
         At least one of ``monitor``, ``monitor_id``, or ``monitor_name`` must be provided.
+        A bare monitor id may also be passed as the first positional argument; it is
+        routed to ``monitor_id`` when the object carries no ``monitor_id`` attribute.
 
         Args:
             monitor (MarketDataMonitor): The monitor instance to remove.
