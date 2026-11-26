@@ -28,9 +28,10 @@ algo_engine/includes/
 .claude
 
 # Test Artifacts
-test/*/artifacts/
-test/backtest/c_simmatch_ex_toolkit.c
-test/exchange_profile/c_exchange_profile_linkage.c
+tests/*/artifacts/
+tests/backtest/c_simmatch_ex_toolkit.c
+tests/exchange_profile/c_exchange_profile_linkage.c
+tests/c_state_access_toolkit.c
 
 # Macro Probing Cache
 macros.json
