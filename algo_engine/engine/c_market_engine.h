@@ -648,7 +648,7 @@ static inline int c_mds_init(mds* MDS, allocator_protocol* allocator) {
         return MDS_ERR_OOM;
     }
 
-    memset(&MDS->ts, 0, sizeof(session_datetime_t));
+    c_session_dt_init(&MDS->ts);
     return MDS_OK;
 }
 
@@ -704,7 +704,7 @@ static inline int c_mds_clear(mds* MDS) {
     if (MDS->subscriptions) c_bytemap_ex_clear(MDS->subscriptions);
     if (MDS->monitors) c_bytemap_ex_clear(MDS->monitors);
 
-    memset(&MDS->ts, 0, sizeof(session_datetime_t));
+    c_session_dt_init(&MDS->ts);
     return MDS_OK;
 }
 
@@ -848,6 +848,8 @@ static inline int c_mds_update_subscription(mds* MDS, const md_variant* market_d
     if (is_new) {
         mds_subscription default_subscription;
         memset(&default_subscription, 0, sizeof(mds_subscription));
+        c_session_dt_init(&default_subscription.last_update);
+        c_session_dt_init(&default_subscription.last_trade_update);
         default_subscription.last_price = NAN;
 
         ret_code = c_bytemap_ex_set_default(
@@ -977,6 +979,8 @@ static inline int c_mds_on_market_data(mds* MDS, const md_variant* market_data) 
     if (is_new) {
         mds_subscription default_subscription;
         memset(&default_subscription, 0, sizeof(mds_subscription));
+        c_session_dt_init(&default_subscription.last_update);
+        c_session_dt_init(&default_subscription.last_trade_update);
         default_subscription.last_price = NAN;
 
         ret_code = c_bytemap_ex_set_default(
