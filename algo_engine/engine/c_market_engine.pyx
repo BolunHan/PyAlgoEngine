@@ -531,7 +531,7 @@ cdef class MarketDataService(CCPType):
         def __get__(self):
             if not self.header:
                 raise RuntimeError(f'<{self.__class__.__name__}> not initialized!')
-            if not self.header.ts.date.year:
+            if not self.header.ts.unix_ts:
                 return NAN
             return self.header.ts.unix_ts
 
@@ -554,7 +554,7 @@ cdef class MarketDataService(CCPType):
         def __get__(self):
             if not self.header:
                 raise RuntimeError(f'<{self.__class__.__name__}> not initialized!')
-            if not self.header.ts.date.year:
+            if not self.header.ts.unix_ts:
                 return None
             return self.profile.c_timestamp_to_datetime(self.header.ts.unix_ts)
 
@@ -562,7 +562,7 @@ cdef class MarketDataService(CCPType):
         def __get__(self):
             if not self.header:
                 raise RuntimeError(f'<{self.__class__.__name__}> not initialized!')
-            if not self.header.ts.date.year:
+            if not self.header.ts.unix_ts:
                 return None
             # with custom profile set, c_ex_profile_session_date_from_unix is not the proper way to convert timestamp to date
             # as the tzinfo might be different
