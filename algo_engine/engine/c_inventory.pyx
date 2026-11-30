@@ -13,7 +13,7 @@ import pandas as pd
 from algo_engine.base import TransactionDirection
 from algo_engine.base.c_allocator_protocol cimport MD_DEFAULT_ALLOCATOR
 from algo_engine.base.c_market_data.c_market_data cimport c_md_side_sign, md_side
-from algo_engine.exchange_profile.c_exchange_profile cimport SessionDate, c_ex_profile_session_date_init_from_pydate
+from algo_engine.exchange_profile.c_exchange_profile cimport SessionDate, c_ex_profile_session_date_init_from_pydate, c_session_dt_init
 
 from . import LOGGER
 
@@ -691,6 +691,8 @@ cdef class Inventory(CCPType):
     cpdef void cash_dividend(self, py_date record_date, py_date ex_date, double dividend_per_share):
         cdef session_date_t record
         cdef session_date_t ex
+        c_session_dt_init(&record)
+        c_session_dt_init(&ex)
         c_ex_profile_session_date_init_from_pydate(record_date, &record)
         c_ex_profile_session_date_init_from_pydate(ex_date, &ex)
 
@@ -702,6 +704,8 @@ cdef class Inventory(CCPType):
     cpdef void stock_dividend(self, py_date record_date, py_date ex_date, double dividend_per_share):
         cdef session_date_t record
         cdef session_date_t ex
+        c_session_dt_init(&record)
+        c_session_dt_init(&ex)
         c_ex_profile_session_date_init_from_pydate(record_date, &record)
         c_ex_profile_session_date_init_from_pydate(ex_date, &ex)
 
@@ -713,6 +717,8 @@ cdef class Inventory(CCPType):
     cpdef void stock_split(self, py_date record_date, py_date ex_date, double multiplier):
         cdef session_date_t record
         cdef session_date_t ex
+        c_session_dt_init(&record)
+        c_session_dt_init(&ex)
         c_ex_profile_session_date_init_from_pydate(record_date, &record)
         c_ex_profile_session_date_init_from_pydate(ex_date, &ex)
 
@@ -724,6 +730,8 @@ cdef class Inventory(CCPType):
     cpdef void stock_conversion(self, py_date record_date, py_date ex_date, str convert_from, str convert_to, double multiplier):
         cdef session_date_t record
         cdef session_date_t ex
+        c_session_dt_init(&record)
+        c_session_dt_init(&ex)
         c_ex_profile_session_date_init_from_pydate(record_date, &record)
         c_ex_profile_session_date_init_from_pydate(ex_date, &ex)
 
