@@ -233,7 +233,7 @@ cdef class AlgoTemplate(CCPType):
         def __get__(self):
             if not self.algo_meta:
                 raise RuntimeError(f'<{self.__class__.__name__}> not initialized!')
-            if not self.algo_meta.ts_started.date.year:
+            if not self.algo_meta.ts_started.unix_ts:
                 return None
             return self.algo_meta.ts_started.unix_ts
 
@@ -241,7 +241,7 @@ cdef class AlgoTemplate(CCPType):
         def __get__(self):
             if not self.algo_meta:
                 raise RuntimeError(f'<{self.__class__.__name__}> not initialized!')
-            if not self.algo_meta.ts_finished.date.year:
+            if not self.algo_meta.ts_finished.unix_ts:
                 return None
             return self.algo_meta.ts_finished.unix_ts
 

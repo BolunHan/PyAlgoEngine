@@ -187,6 +187,9 @@ static inline int c_dma_algo_init(dma_algo* algo, dma* DMA, const char* ticker, 
     if (!algo || !ticker) return DMA_ALGO_ERR_INVALID_INPUT;
     if (!allocator) allocator = c_ap_protocol_from_ptr(algo);
 
+    c_session_dt_init(&algo->ts_started);
+    c_session_dt_init(&algo->ts_finished);
+
     algo->DMA = DMA;
 
     algo->ticker = c_ap_strdup(ticker, allocator);
