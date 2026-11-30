@@ -9,6 +9,9 @@ from .c_exchange_profile cimport (
     EX_PROFILE_MIN_YEAR,
     EX_PROFILE_MAX_YEAR,
     EX_PROFILE_MAX_ORDINAL,
+    EX_PROFILE_DEFAULT_DATE_YEAR,
+    EX_PROFILE_DEFAULT_DATE_MONTH,
+    EX_PROFILE_DEFAULT_DATE_DAY,
 
     DAYS_IN_MONTH_TABLE,
     DAYS_BEFORE_MONTH_TABLE,
@@ -23,6 +26,10 @@ from .c_exchange_profile cimport (
     session_datetime_t,
     call_auction,
     session_break,
+    session_time_ptr_t,
+    session_date_ptr_t,
+    session_datetime_ptr_t,
+    session_dt_ptr_t,
 
     ex_profile_on_activate_func,
     ex_profile_on_deactivate_func,
@@ -80,6 +87,14 @@ from .c_exchange_profile cimport (
     c_ex_profile_trading_days_between,
     c_ex_profile_session_datetime_from_unix,
     c_ex_profile_session_datetime_update,
+
+    c_session_time_init,
+    c_session_date_init,
+    c_session_datetime_init,
+    c_session_dt_init_time,
+    c_session_dt_init_date,
+    c_session_dt_init_datetime,
+    c_session_dt_init,
 
     local_utc_offset_seconds,
     c_ex_profile_unix_to_datetime,

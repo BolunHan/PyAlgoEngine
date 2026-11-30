@@ -16,6 +16,10 @@ cdef extern from "algo_engine/exchange_profile/c_ex_profile_base.h":
     const size_t EX_PROFILE_MAX_YEAR
     const uint32_t EX_PROFILE_MAX_ORDINAL
 
+    const uint16_t EX_PROFILE_DEFAULT_DATE_YEAR
+    const uint8_t EX_PROFILE_DEFAULT_DATE_MONTH
+    const uint8_t EX_PROFILE_DEFAULT_DATE_DAY
+
     const uint8_t DAYS_IN_MONTH_TABLE[12]
     const uint16_t DAYS_BEFORE_MONTH_TABLE[12]
 
@@ -182,6 +186,28 @@ cdef extern from "algo_engine/exchange_profile/c_ex_profile_base.h":
 
     int c_ex_profile_session_datetime_from_unix(double unix_ts, session_datetime_t* out) noexcept nogil
     int c_ex_profile_session_datetime_update(session_datetime_t* dt, double unix_ts) noexcept nogil
+
+    int c_session_time_init(session_time_t* time) noexcept nogil
+    int c_session_date_init(session_date_t* date) noexcept nogil
+    int c_session_datetime_init(session_datetime_t* datetime) noexcept nogil
+
+    # The C initializer is one _Generic macro; these three aliases all name it,
+    # and the fused c_session_dt_init below picks the alias matching the type.
+    int c_session_dt_init_time "c_session_dt_init"(session_time_t* time) noexcept nogil
+    int c_session_dt_init_date "c_session_dt_init"(session_date_t* date) noexcept nogil
+    int c_session_dt_init_datetime "c_session_dt_init"(session_datetime_t* datetime) noexcept nogil
+
+
+ctypedef session_time_t* session_time_ptr_t
+ctypedef session_date_t* session_date_ptr_t
+ctypedef session_datetime_t* session_datetime_ptr_t
+
+ctypedef fused session_dt_ptr_t:
+    session_time_ptr_t
+    session_date_ptr_t
+    session_datetime_ptr_t
+
+cdef int c_session_dt_init(session_dt_ptr_t ptr) noexcept nogil
 
 
 cdef extern from "algo_engine/exchange_profile/c_ex_profile_cn.h":

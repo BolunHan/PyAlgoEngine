@@ -53,6 +53,7 @@ cdef int c_ex_profile_unix_to_datetime(double unix_ts, session_datetime_t* out):
 
 cpdef py_datetime unix_to_datetime(double unix_ts):
     cdef session_datetime_t dt
+    c_session_dt_init(&dt)
     cdef int ret_code = c_ex_profile_unix_to_datetime(unix_ts, &dt)
     if ret_code != 0:
         raise ValueError(f'unix_ts: {unix_ts} out of range.')
@@ -66,6 +67,17 @@ cdef int c_ex_profile_session_date_init_from_pydate(py_date date, session_date_t
         PyDateTime_GET_MONTH(date),
         PyDateTime_GET_DAY(date),
     )
+
+
+cdef int c_session_dt_init(session_dt_ptr_t ptr) noexcept nogil:
+    cdef int ret_code
+    if session_dt_ptr_t is session_time_ptr_t:
+        ret_code = c_session_dt_init_time(ptr)
+    elif session_dt_ptr_t is session_date_ptr_t:
+        ret_code = c_session_dt_init_date(ptr)
+    else:
+        ret_code = c_session_dt_init_datetime(ptr)
+    return ret_code
 
 
 cdef class SessionTime:
@@ -294,6 +306,7 @@ cdef class SessionDate(py_date):
             return SessionDateRange.c_from_header(c_ex_profile_session_drange_between(dt_from, dt_to), True)
 
         cdef session_date_t tmp_dt
+        c_session_dt_init(&tmp_dt)
         if isinstance(other, py_date):
             tmp_dt.year = PyDateTime_GET_YEAR(other)
             tmp_dt.month = PyDateTime_GET_MONTH(other)
@@ -330,6 +343,7 @@ cdef class SessionDate(py_date):
             return SessionDateRange.c_from_header(c_ex_profile_session_drange_between(dt_from, dt_to), True)
 
         cdef session_date_t tmp_dt
+        c_session_dt_init(&tmp_dt)
         if isinstance(other, py_date):
             tmp_dt.year = PyDateTime_GET_YEAR(other)
             tmp_dt.month = PyDateTime_GET_MONTH(other)
@@ -574,6 +588,7 @@ cdef class SessionDateEx:
             return SessionDateRange.c_from_header(c_ex_profile_session_drange_between(dt_from, dt_to), True)
 
         cdef session_date_t tmp_dt
+        c_session_dt_init(&tmp_dt)
         if isinstance(other, py_date):
             tmp_dt.year = PyDateTime_GET_YEAR(other)
             tmp_dt.month = PyDateTime_GET_MONTH(other)
@@ -605,6 +620,7 @@ cdef class SessionDateEx:
             return SessionDateRange.c_from_header(c_ex_profile_session_drange_between(dt_from, dt_to), True)
 
         cdef session_date_t tmp_dt
+        c_session_dt_init(&tmp_dt)
         if isinstance(other, py_date):
             tmp_dt.year = PyDateTime_GET_YEAR(other)
             tmp_dt.month = PyDateTime_GET_MONTH(other)
@@ -856,6 +872,7 @@ cdef class SessionDateRange:
 
     def __contains__(self, object item):
         cdef session_date_t dt
+        c_session_dt_init(&dt)
         if isinstance(item, py_date):
             dt.year = item.year
             dt.month = item.month
@@ -877,6 +894,7 @@ cdef class SessionDateRange:
 
     def index(self, object item):
         cdef session_date_t dt
+        c_session_dt_init(&dt)
         if isinstance(item, py_date):
             dt.year = item.year
             dt.month = item.month
@@ -1160,6 +1178,7 @@ cdef class ExchangeProfile:
 
     cdef inline bint c_date_in_market_session(self, py_date market_date):
         cdef session_date_t target
+        c_session_dt_init(&target)
         target.year = market_date.year
         target.month = market_date.month
         target.day = market_date.day
@@ -1174,6 +1193,8 @@ cdef class ExchangeProfile:
     cdef inline py_datetime c_timestamp_to_datetime(self, double unix_ts):
         cdef session_date_t out_date
         cdef session_time_t out_time
+        c_session_dt_init(&out_date)
+        c_session_dt_init(&out_time)
         cdef int ret_code = c_ex_profile_session_date_from_unix(unix_ts, &out_date)
         if ret_code != 0:
             raise ValueError(f'unix_ts: {unix_ts} out of range.')
@@ -1184,6 +1205,7 @@ cdef class ExchangeProfile:
 
     cdef inline py_date c_timestamp_to_date(self, double unix_ts):
         cdef session_date_t out_date
+        c_session_dt_init(&out_date)
         cdef int ret_code = c_ex_profile_session_date_from_unix(unix_ts, &out_date)
         if ret_code != 0:
             raise ValueError(f'unix_ts: {unix_ts} out of range.')
@@ -1201,6 +1223,8 @@ cdef class ExchangeProfile:
     cdef inline double c_trading_time_between(self, py_datetime start_time, py_datetime end_time):
         cdef session_date_t d1
         cdef session_time_t t1
+        c_session_dt_init(&d1)
+        c_session_dt_init(&t1)
         d1.year = start_time.year
         d1.month = start_time.month
         d1.day = start_time.day
@@ -1211,6 +1235,8 @@ cdef class ExchangeProfile:
 
         cdef session_date_t d2
         cdef session_time_t t2
+        c_session_dt_init(&d2)
+        c_session_dt_init(&t2)
         d2.year = end_time.year
         d2.month = end_time.month
         d2.day = end_time.day
@@ -1235,31 +1261,37 @@ cdef class ExchangeProfile:
 
     cdef inline py_date c_trading_days_before(self, py_date market_date, size_t days):
         cdef session_date_t d
+        c_session_dt_init(&d)
         d.year = market_date.year
         d.month = market_date.month
         d.day = market_date.day
 
         cdef session_date_t out
+        c_session_dt_init(&out)
         c_ex_profile_session_trading_days_before(&d, days, &out)
         return py_date(out.year, out.month, out.day)
 
     cdef inline py_date c_trading_days_after(self, py_date market_date, size_t days):
         cdef session_date_t d
+        c_session_dt_init(&d)
         d.year = market_date.year
         d.month = market_date.month
         d.day = market_date.day
 
         cdef session_date_t out
+        c_session_dt_init(&out)
         c_ex_profile_session_trading_days_after(&d, days, &out)
         return py_date(out.year, out.month, out.day)
 
     cdef inline ssize_t c_trading_days_between(self, py_date start_date, py_date end_date):
         cdef session_date_t d1
+        c_session_dt_init(&d1)
         d1.year = start_date.year
         d1.month = start_date.month
         d1.day = start_date.day
 
         cdef session_date_t d2
+        c_session_dt_init(&d2)
         d2.year = end_date.year
         d2.month = end_date.month
         d2.day = end_date.day
@@ -1273,10 +1305,12 @@ cdef class ExchangeProfile:
 
     cdef inline py_date c_nearest_trading_date(self, py_date market_date, bint previous):
         cdef session_date_t dt
+        c_session_dt_init(&dt)
         dt.year = market_date.year
         dt.month = market_date.month
         dt.day = market_date.day
         cdef session_date_t out
+        c_session_dt_init(&out)
         cdef int ret_code = c_ex_profile_nearest_trading_date(&dt, <c_bool> previous, &out)
         if ret_code == 0:
             return py_date(out.year, out.month, out.day)
