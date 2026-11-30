@@ -326,11 +326,13 @@ static void test_service_lifecycle(void) {
     CHECK(service->monitors != NULL);
     CHECK(c_bytemap_ex_len(service->subscriptions) == 0);
     CHECK(c_mds_n_monitors(service) == 0);
-    CHECK(service->ts.date.year == 0);
+    CHECK(service->ts.date.year == EX_PROFILE_DEFAULT_DATE_YEAR);
+    CHECK(service->ts.ordinal == 0u);
     CHECK(service->monitor_manager == NULL);
 
     CHECK(c_mds_clear(service) == MDS_OK);
-    CHECK(service->ts.date.year == 0);
+    CHECK(service->ts.date.year == EX_PROFILE_DEFAULT_DATE_YEAR);
+    CHECK(service->ts.ordinal == 0u);
 
     c_mds_free(service);
     CHECK(c_mds_clear(NULL) == MDS_ERR_INVALID_INPUT);
@@ -501,7 +503,8 @@ static void test_clear_and_reuse(void) {
     CHECK(c_mds_clear(service) == MDS_OK);
     CHECK(c_bytemap_ex_len(service->subscriptions) == 0);
     CHECK(c_mds_n_monitors(service) == 0);
-    CHECK(service->ts.date.year == 0);
+    CHECK(service->ts.date.year == EX_PROFILE_DEFAULT_DATE_YEAR);
+    CHECK(service->ts.ordinal == 0u);
     CHECK(isnan(c_mds_get_market_price(service, "REUSE")));
 
     CHECK(c_mds_on_market_data(service, &market_data) == MDS_OK_SUBSCRIBED);
@@ -517,7 +520,8 @@ static void test_clear_and_reuse(void) {
     CHECK(c_mds_init(service, NULL) == MDS_OK);
     CHECK(service->subscriptions != NULL);
     CHECK(service->monitors != NULL);
-    CHECK(service->ts.date.year == 0);
+    CHECK(service->ts.date.year == EX_PROFILE_DEFAULT_DATE_YEAR);
+    CHECK(service->ts.ordinal == 0u);
 
     c_mds_dealloc(service);
     c_ap_free(service);
