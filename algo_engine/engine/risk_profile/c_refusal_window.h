@@ -102,6 +102,9 @@ static inline refusal_window* c_refusal_window_new(session_time_t* start, sessio
 static inline int c_refusal_window_init(refusal_window* window, session_time_t* start, session_time_t* end) {
     if (!window || (!start && !end)) return REFUSAL_WINDOW_ERR_INVALID_INPUT;
 
+    c_session_dt_init(&window->start);
+    c_session_dt_init(&window->end);
+
     if (start) {
         window->start = *start;
         window->enabled |= REFUSAL_WINDOW_BOUND_START;

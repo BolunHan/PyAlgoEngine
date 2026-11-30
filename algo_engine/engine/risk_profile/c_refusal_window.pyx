@@ -2,8 +2,7 @@ from cpython.unicode cimport PyUnicode_AsUTF8, PyUnicode_FromString
 from libc.stdint cimport uint32_t
 
 from algo_engine.base.c_allocator_protocol cimport MD_DEFAULT_ALLOCATOR
-from algo_engine.exchange_profile.c_exchange_profile cimport c_ex_profile_session_time_from_ts, c_ex_profile_time_to_ts
-
+from algo_engine.exchange_profile.c_exchange_profile cimport c_ex_profile_session_time_from_ts, c_ex_profile_time_to_ts, c_session_dt_init
 from .c_risk_profile cimport RiskProfile
 
 
@@ -30,6 +29,8 @@ cdef class RefusalWindowRule(RiskRuleTemplate):
         cdef session_time_t* start_ptr = NULL
         cdef session_time_t* end_ptr = NULL
         cdef uint32_t nanosecond
+        c_session_dt_init(&start)
+        c_session_dt_init(&end)
 
         if self.start is not None:
             nanosecond = self.start.microsecond * 1000
@@ -65,6 +66,8 @@ cdef class RefusalWindowRule(RiskRuleTemplate):
         cdef session_time_t* start_ptr = NULL
         cdef session_time_t* end_ptr = NULL
         cdef uint32_t nanosecond
+        c_session_dt_init(&start)
+        c_session_dt_init(&end)
 
         if self.start is not None:
             nanosecond = self.start.microsecond * 1000
