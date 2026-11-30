@@ -666,6 +666,7 @@ static inline md_variant* c_md_new(md_data_type dtype, allocator_protocol* alloc
     md_meta* meta = (md_meta*) c_ap_alloc(size, allocator);
     if (!meta) return NULL;
     meta->dtype = dtype;
+    c_session_dt_init(&meta->dt);
     return (md_variant*) meta;
 }
 
