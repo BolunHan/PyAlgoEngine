@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 #if defined(_WIN32) || defined(_WIN64)
 #include <windows.h>
 typedef SSIZE_T ssize_t;
@@ -69,6 +70,18 @@ static inline struct tm* gmtime_r(const time_t* timer, struct tm* result) {
 #define EX_PROFILE_MAX_ORDINAL ((uint32_t) 3652059)
 #endif
 
+#ifndef EX_PROFILE_DEFAULT_DATE_YEAR
+#define EX_PROFILE_DEFAULT_DATE_YEAR ((uint16_t) 1970)
+#endif
+
+#ifndef EX_PROFILE_DEFAULT_DATE_MONTH
+#define EX_PROFILE_DEFAULT_DATE_MONTH ((uint8_t) 1)
+#endif
+
+#ifndef EX_PROFILE_DEFAULT_DATE_DAY
+#define EX_PROFILE_DEFAULT_DATE_DAY ((uint8_t) 1)
+#endif
+
 static const uint8_t DAYS_IN_MONTH_TABLE[12] = {
     31u, 28u, 31u, 30u, 31u, 30u, 31u, 31u, 30u, 31u, 30u, 31u
 };
@@ -88,36 +101,36 @@ static const uint16_t DAYS_BEFORE_MONTH_TABLE[12] = {
 // ========== Structs ==========
 
 typedef enum session_type {
-    SESSION_TYPE_NON_TRADING = 0,
-    SESSION_TYPE_NORMINAL = 1 << 0,
-    SESSION_TYPE_SUSPENDED = 1 << 1,
-    SESSION_TYPE_HALF_DAY = 1 << 2,
-    SESSION_TYPE_CIRCUIT_BREAK = 1 << 4,
+    SESSION_TYPE_NON_TRADING    = 0,
+    SESSION_TYPE_NORMINAL       = 1 << 0,
+    SESSION_TYPE_SUSPENDED      = 1 << 1,
+    SESSION_TYPE_HALF_DAY       = 1 << 2,
+    SESSION_TYPE_CIRCUIT_BREAK  = 1 << 4,
 } session_type;
 
 typedef enum session_phase {
     // 0b1000 << 4 : trading bitmask
     // 0b0100 << 4 : auction bitmask
     // 0b00xx << 4 : variant code
-    SESSION_PHASE_UNKNOWN = 0x00,        // 0b0000 << 4
-    SESSION_PHASE_BREAK = 0x10,          // 0b0001 << 4
-    SESSION_PHASE_SUSPENDED = 0x20,      // 0b0010 << 4
-    SESSION_PHASE_CLOSED = 0x30,         // 0b0011 << 4
-    SESSION_PHASE_PREOPEN = 0x40,        // 0b0100 << 4
-    SESSION_PHASE_OPEN_AUCTION = 0x80,   // 0b1100 << 4
+    SESSION_PHASE_UNKNOWN       = 0x00,  // 0b0000 << 4
+    SESSION_PHASE_BREAK         = 0x10,  // 0b0001 << 4
+    SESSION_PHASE_SUSPENDED     = 0x20,  // 0b0010 << 4
+    SESSION_PHASE_CLOSED        = 0x30,  // 0b0011 << 4
+    SESSION_PHASE_PREOPEN       = 0x40,  // 0b0100 << 4
+    SESSION_PHASE_OPEN_AUCTION  = 0x80,  // 0b1100 << 4
     SESSION_PHASE_CLOSE_AUCTION = 0xC0,  // 0b1101 << 4
-    SESSION_PHASE_CONTINUOUS = 0xD0,     // 0b1000 << 4
+    SESSION_PHASE_CONTINUOUS    = 0xD0,  // 0b1000 << 4
 
     SESSION_PHASE_MASK = 0xF0
 } session_phase;
 
 typedef enum auction_phase {
-    AUCTION_PHASE_NONE = 0x00,
-    AUCTION_PHASE_ACTIVE = 0x01,
-    AUCTION_PHASE_NO_CANCEL = 0x02,
-    AUCTION_PHASE_FROZEN = 0x03,
-    AUCTION_PHASE_UNCROSSING = 0x04,
-    AUCTION_PHASE_DONE = 0x05,
+    AUCTION_PHASE_NONE          = 0x00,
+    AUCTION_PHASE_ACTIVE        = 0x01,
+    AUCTION_PHASE_NO_CANCEL     = 0x02,
+    AUCTION_PHASE_FROZEN        = 0x03,
+    AUCTION_PHASE_UNCROSSING    = 0x04,
+    AUCTION_PHASE_DONE          = 0x05,
 
     AUCTION_PHASE_MASK = 0x0F
 } auction_phase;
@@ -220,17 +233,17 @@ typedef session_phase (*ex_profile_resolve_session_phase_func)(double ts);
 typedef session_type (*ex_profile_resolve_session_type_func)(uint16_t year, uint8_t month, uint8_t day);
 
 typedef struct exchange_profile {
-    char                 profile_id[EX_PROFILE_ID_SIZE];  // Unique identifier for the exchange profile (e.g., "NYSE", "NASDAQ")
-    session_time_t       session_start;                   // Continuous session start time
-    session_time_t       session_end;                     // Continuous session end time
-    double               session_start_ts;                // Continuous session start time in seconds from midnight, cached for session phase resolution and break adjustment calculation
-    double               session_end_ts;                  // Continuous session end time in seconds from midnight. For continuous session filtering.
-    double               session_length_seconds;          // Continuous session length in seconds, cached for break adjustment calculation
-    const call_auction*  open_call_auction;               // Pointer to open call auction details (if applicable)
-    const call_auction*  close_call_auction;              // Pointer to close call auction details (if applicable)
-    const session_break* session_breaks;                  // Linked list of session breaks (if applicable)
-    const char*          time_zone;                       // IANA time zone string (e.g., "UTC", "America/New_York")
-    double               tz_offset_seconds;               // Time zone offset in seconds from UTC (e.g., -18000 for EST). Subject to machine local time zone to UTC conversion
+    char                                  profile_id[EX_PROFILE_ID_SIZE];  // Unique identifier for the exchange profile (e.g., "NYSE", "NASDAQ")
+    session_time_t                        session_start;                   // Continuous session start time
+    session_time_t                        session_end;                     // Continuous session end time
+    double                                session_start_ts;                // Continuous session start time in seconds from midnight, cached for session phase resolution and break adjustment calculation
+    double                                session_end_ts;                  // Continuous session end time in seconds from midnight. For continuous session filtering.
+    double                                session_length_seconds;          // Continuous session length in seconds, cached for break adjustment calculation
+    const call_auction*                   open_call_auction;               // Pointer to open call auction details (if applicable)
+    const call_auction*                   close_call_auction;              // Pointer to close call auction details (if applicable)
+    const session_break*                  session_breaks;                  // Linked list of session breaks (if applicable)
+    const char*                           time_zone;                       // IANA time zone string (e.g., "UTC", "America/New_York")
+    double                                tz_offset_seconds;               // Time zone offset in seconds from UTC (e.g., -18000 for EST). Subject to machine local time zone to UTC conversion
 
     // Function pointers for exchange-specific logic
     ex_profile_on_activate_func           on_activate;
@@ -290,7 +303,7 @@ extern const exchange_profile          EX_PROFILE_DEFAULT;
 /* Defined in c_ex_profile_base.c: POSIX symbol promotion (dlopen
  * RTLD_GLOBAL); no-op on Windows. Called once from c_exchange_profile's
  * module init before any consumer extension loads. */
-int c_ex_profile_promote_globals(void);
+int                                 c_ex_profile_promote_globals(void);
 
 static inline double                c_utc_offset_seconds(void);
 static inline int                   c_ex_profile_time_compare(const void* t1, const void* t2);
@@ -340,6 +353,86 @@ static inline int                   c_ex_profile_trading_days_between(const sess
 static inline int                   c_ex_profile_session_datetime_from_unix(double unix_ts, session_datetime_t* out);
 static inline int                   c_ex_profile_session_datetime_update(session_datetime_t* dt, double unix_ts);
 
+static inline int                   c_session_time_init(session_time_t* time);
+static inline int                   c_session_date_init(session_date_t* date);
+static inline int                   c_session_datetime_init(session_datetime_t* datetime);
+
+// ========== Generic Session Initializers ==========
+
+/**
+ * @brief Initialize a session_time_t to its canonical zero state.
+ *
+ * A zeroed session_time_t is a usable value: phase 0 is SESSION_PHASE_UNKNOWN,
+ * the sentinel that marks the time as not set. The whole struct is zeroed
+ * first so any padding is deterministic too — the raw image is used as a hash
+ * key. The future auction-phase bits (the low nibble of phase) are
+ * initialized here when they are introduced.
+ *
+ * @param time The time to initialize (NULL-safe).
+ * @return 0 on success, -1 when time is NULL.
+ */
+static inline int c_session_time_init(session_time_t* time) {
+    if (!time) return -1;
+
+    memset(time, 0, sizeof(session_time_t));
+    return 0;
+}
+
+/**
+ * @brief Initialize a session_date_t to the default calendar date.
+ *
+ * An all-zero session_date_t is not a date: 0000-00-00 is outside the
+ * proleptic Gregorian range the calendar API accepts and cannot be wrapped as
+ * a Python date. The reset zeroes the whole struct first (padding included,
+ * for raw hashing) and then writes the epoch date, so every initialized buffer
+ * is representable; the session type stays the NON_TRADING default.
+ *
+ * @param date The date to initialize (NULL-safe).
+ * @return 0 on success, -1 when date is NULL.
+ */
+static inline int c_session_date_init(session_date_t* date) {
+    if (!date) return -1;
+
+    memset(date, 0, sizeof(session_date_t));
+    date->year  = EX_PROFILE_DEFAULT_DATE_YEAR;
+    date->month = EX_PROFILE_DEFAULT_DATE_MONTH;
+    date->day   = EX_PROFILE_DEFAULT_DATE_DAY;
+    return 0;
+}
+
+/**
+ * @brief Initialize a session_datetime_t to its canonical empty state.
+ *
+ * The whole struct is zeroed first, so the embedded time, the scalars and any
+ * padding are deterministic and the raw image is safe to hash; unix_ts, ts and
+ * ordinal are zero, with ordinal 0 the engine's "no session datetime yet"
+ * marker. The embedded date is then reset to the default calendar date.
+ *
+ * @param datetime The datetime to initialize (NULL-safe).
+ * @return 0 on success, -1 when datetime is NULL.
+ */
+static inline int c_session_datetime_init(session_datetime_t* datetime) {
+    if (!datetime) return -1;
+
+    memset(datetime, 0, sizeof(session_datetime_t));
+    c_session_date_init(&datetime->date);
+    return 0;
+}
+
+/**
+ * @brief Initialize any session date/time value through one type-generic call.
+ *
+ * Selects by the pointer's static type at compile time: session_time_t* runs
+ * the time initializer, session_date_t* the date initializer and
+ * session_datetime_t* the datetime initializer. This is a C11 generic
+ * selection, not function-like logic: each association names an ordinary
+ * static inline function with the shared (ptr) -> int contract.
+ *
+ * @param ptr Pointer to the session value to initialize (mutable).
+ * @return 0 on success, -1 when ptr is NULL.
+ */
+#define c_session_dt_init(ptr) _Generic((ptr), session_time_t*: c_session_time_init, session_date_t*: c_session_date_init, session_datetime_t*: c_session_datetime_init)(ptr)
+
 // ========== Utilities Functions (session_time_t) ==========
 
 static inline double c_utc_offset_seconds(void) {
@@ -347,15 +440,15 @@ static inline double c_utc_offset_seconds(void) {
     struct tm local_tm;
     struct tm gmt_tm;
     time_t    local_seconds = 0;
-    time_t    gmt_seconds = 0;
-    double    diff_seconds = 0.0;
+    time_t    gmt_seconds   = 0;
+    double    diff_seconds  = 0.0;
 
     localtime_r(&now, &local_tm);
     gmtime_r(&now, &gmt_tm);
 
     local_seconds = mktime(&local_tm);
-    gmt_seconds = mktime(&gmt_tm);
-    diff_seconds = difftime(local_seconds, gmt_seconds);
+    gmt_seconds   = mktime(&gmt_tm);
+    diff_seconds  = difftime(local_seconds, gmt_seconds);
 
     return diff_seconds;
 }
@@ -386,7 +479,7 @@ static inline double c_ex_profile_time_to_ts(uint8_t hour, uint8_t minute, uint8
 
 static inline double c_ex_profile_unix_to_ts(double unix_ts) {
     // When no active profile is set, fall back to the machine-local Unix day fraction.
-    const double tz_offset = EX_PROFILE ? EX_PROFILE->tz_offset_seconds : 0.0;
+    const double tz_offset     = EX_PROFILE ? EX_PROFILE->tz_offset_seconds : 0.0;
     double       total_seconds = fmod(unix_ts + tz_offset, (double) SECONDS_PER_DAY);
     return total_seconds;
 }
@@ -471,7 +564,7 @@ static inline uint32_t c_ex_profile_date_to_ordinal(const session_date_t* date) 
 
 static inline uint32_t c_ex_profile_unix_to_ordinal(double unix_ts, double tz_offset_seconds) {
     double shifted = unix_ts + tz_offset_seconds;
-    double days = floor(shifted / (double) SECONDS_PER_DAY);
+    double days    = floor(shifted / (double) SECONDS_PER_DAY);
     double ordinal = UNIX_EPOCH_ORDINAL + days;
     if (ordinal < 1.0 || ordinal > (double) EX_PROFILE_MAX_ORDINAL) return (uint32_t) -1;
     return (uint32_t) ordinal;
@@ -482,15 +575,15 @@ static inline int c_ex_profile_date_from_ordinal(uint32_t ordinal, session_date_
     // Use 400/100/4/1-year cycle decomposition to avoid binary search.
     // This matches the proleptic Gregorian calendar used by c_ex_profile_days_before_year().
     uint32_t max_ordinal = 0u;
-    uint32_t n = 0u;  // 0-based day index
-    uint32_t n400 = 0u;
-    uint32_t n100 = 0u;
-    uint32_t n4 = 0u;
-    uint32_t n1 = 0u;
+    uint32_t n           = 0u;  // 0-based day index
+    uint32_t n400        = 0u;
+    uint32_t n100        = 0u;
+    uint32_t n4          = 0u;
+    uint32_t n1          = 0u;
     uint32_t day_of_year = 0u;  // 0-based day-of-year
-    uint16_t year = 0u;
-    uint8_t  month = 1u;
-    uint8_t  is_leap = 0u;
+    uint16_t year        = 0u;
+    uint8_t  month       = 1u;
+    uint8_t  is_leap     = 0u;
 
     if (!out) return -1;
 
@@ -519,7 +612,7 @@ static inline int c_ex_profile_date_from_ordinal(uint32_t ordinal, session_date_
     if (n1 == 4u) n1 = 3u;
     n -= n1 * 365u;
 
-    year = (uint16_t) (400u * n400 + 100u * n100 + 4u * n4 + n1 + 1u);
+    year        = (uint16_t) (400u * n400 + 100u * n100 + 4u * n4 + n1 + 1u);
     day_of_year = n;
 
     is_leap = (uint8_t) (((year % 4u) == 0u) && (((year % 100u) != 0u) || ((year % 400u) == 0u)));
@@ -541,16 +634,16 @@ static inline int c_ex_profile_date_from_ordinal(uint32_t ordinal, session_date_
     {
         uint16_t start = DAYS_BEFORE_MONTH_TABLE[(uint8_t) (month - 1u)];
         if (is_leap && month > 2u) start = (uint16_t) (start + 1u);
-        out->year = year;
+        out->year  = year;
         out->month = month;
-        out->day = (uint8_t) ((uint16_t) (day_of_year - (uint32_t) start + 1u));
+        out->day   = (uint8_t) ((uint16_t) (day_of_year - (uint32_t) start + 1u));
     }
     return 0;
 }
 
 static inline int c_ex_profile_date_from_year_day(uint16_t year, uint32_t day_of_year, session_date_t* out) {
     // day_of_year is 0-based: 0 == Jan 1
-    uint8_t month = 1u;
+    uint8_t month   = 1u;
     uint8_t is_leap = 0u;
 
     if (!out) return -1;
@@ -576,9 +669,9 @@ static inline int c_ex_profile_date_from_year_day(uint16_t year, uint32_t day_of
     {
         uint16_t start = DAYS_BEFORE_MONTH_TABLE[(uint8_t) (month - 1u)];
         if (is_leap && month > 2u) start = (uint16_t) (start + 1u);
-        out->year = year;
+        out->year  = year;
         out->month = month;
-        out->day = (uint8_t) ((uint16_t) (day_of_year - (uint32_t) start + 1u));
+        out->day   = (uint8_t) ((uint16_t) (day_of_year - (uint32_t) start + 1u));
     }
 
     return 0;
@@ -589,32 +682,32 @@ static inline int c_ex_profile_next_day(const session_date_t* date, session_date
     if (!date || !out) return -1;
     if (!c_ex_profile_date_is_valid(date)) return -1;
 
-    uint16_t year = date->year;
+    uint16_t year  = date->year;
     uint8_t  month = date->month;
-    uint8_t  day = date->day;
-    uint8_t  dim = c_ex_profile_days_in_month(year, month);
+    uint8_t  day   = date->day;
+    uint8_t  dim   = c_ex_profile_days_in_month(year, month);
     if (dim == 0u) return -1;
 
     if (day < dim) {
-        *out = *date;
+        *out     = *date;
         out->day = (uint8_t) (day + 1u);
         return 0;
     }
 
     // End of month
     if (month < 12u) {
-        *out = *date;
+        *out       = *date;
         out->month = (uint8_t) (month + 1u);
-        out->day = 1u;
+        out->day   = 1u;
         return 0;
     }
 
     // End of year
     if (year >= EX_PROFILE_MAX_YEAR) return -1;
-    *out = *date;
-    out->year = (uint16_t) (year + 1u);
+    *out       = *date;
+    out->year  = (uint16_t) (year + 1u);
     out->month = 1u;
-    out->day = 1u;
+    out->day   = 1u;
     return 0;
 }
 
@@ -625,12 +718,12 @@ static inline int c_ex_profile_previous_day(const session_date_t* date, session_
     if (!date || !out) return -1;
     if (!c_ex_profile_date_is_valid(date)) return -1;
 
-    const uint16_t year = date->year;
+    const uint16_t year  = date->year;
     const uint8_t  month = date->month;
-    const uint8_t  day = date->day;
+    const uint8_t  day   = date->day;
 
     if (day > 1u) {
-        *out = *date;
+        *out     = *date;
         out->day = (uint8_t) (day - 1u);
         return 0;
     }
@@ -638,11 +731,11 @@ static inline int c_ex_profile_previous_day(const session_date_t* date, session_
     // Beginning of month
     if (month > 1u) {
         const uint8_t prev_month = (uint8_t) (month - 1u);
-        const uint8_t dim = c_ex_profile_days_in_month(year, prev_month);
+        const uint8_t dim        = c_ex_profile_days_in_month(year, prev_month);
         if (dim == 0u) return -1;
-        *out = *date;
+        *out       = *date;
         out->month = prev_month;
-        out->day = dim;
+        out->day   = dim;
         return 0;
     }
 
@@ -650,12 +743,12 @@ static inline int c_ex_profile_previous_day(const session_date_t* date, session_
     if (year <= EX_PROFILE_MIN_YEAR) return -1;
     {
         const uint16_t prev_year = (uint16_t) (year - 1u);
-        const uint8_t  dim = c_ex_profile_days_in_month(prev_year, 12u);
+        const uint8_t  dim       = c_ex_profile_days_in_month(prev_year, 12u);
         if (dim == 0u) return -1;
-        *out = *date;
-        out->year = prev_year;
+        *out       = *date;
+        out->year  = prev_year;
         out->month = 12u;
-        out->day = dim;
+        out->day   = dim;
         return 0;
     }
 }
@@ -677,11 +770,11 @@ static inline int c_ex_profile_days_after(const session_date_t* date, size_t day
 
     // Fast path: small horizon within the same year.
     {
-        const uint16_t year = date->year;
+        const uint16_t year          = date->year;
         const uint32_t start_of_year = c_ex_profile_days_before_year(year);
-        const uint32_t day_of_year = ordinal - start_of_year - 1u;
-        const uint8_t  is_leap = (uint8_t) (((year % 4u) == 0u) && (((year % 100u) != 0u) || ((year % 400u) == 0u)));
-        const uint32_t year_len = (uint32_t) (365u + is_leap);
+        const uint32_t day_of_year   = ordinal - start_of_year - 1u;
+        const uint8_t  is_leap       = (uint8_t) (((year % 4u) == 0u) && (((year % 100u) != 0u) || ((year % 400u) == 0u)));
+        const uint32_t year_len      = (uint32_t) (365u + is_leap);
 
         if (day_of_year < year_len) {
             const uint32_t remaining = (uint32_t) (year_len - 1u - day_of_year);
@@ -716,11 +809,11 @@ static inline int c_ex_profile_days_before(const session_date_t* date, size_t da
 
     // Fast path: small horizon within the same year.
     {
-        const uint16_t year = date->year;
+        const uint16_t year          = date->year;
         const uint32_t start_of_year = c_ex_profile_days_before_year(year);
-        const uint32_t day_of_year = ordinal - start_of_year - 1u;
-        const uint8_t  is_leap = (uint8_t) (((year % 4u) == 0u) && (((year % 100u) != 0u) || ((year % 400u) == 0u)));
-        const uint32_t year_len = (uint32_t) (365u + is_leap);
+        const uint32_t day_of_year   = ordinal - start_of_year - 1u;
+        const uint8_t  is_leap       = (uint8_t) (((year % 4u) == 0u) && (((year % 100u) != 0u) || ((year % 400u) == 0u)));
+        const uint32_t year_len      = (uint32_t) (365u + is_leap);
 
         if (day_of_year < year_len) {
             if (days_before <= (size_t) day_of_year) {
@@ -748,13 +841,13 @@ static inline session_date_range_t* c_ex_profile_date_range(const session_date_t
     if (!start_date || !end_date) return NULL;
 
     uint32_t start_ordinal = c_ex_profile_date_to_ordinal(start_date);
-    uint32_t end_ordinal = c_ex_profile_date_to_ordinal(end_date);
+    uint32_t end_ordinal   = c_ex_profile_date_to_ordinal(end_date);
     if (start_ordinal == 0u || end_ordinal == 0u || end_ordinal < start_ordinal) return NULL;
     size_t                n_days = (size_t) (end_ordinal - start_ordinal + 1u);
     session_date_range_t* drange = (session_date_range_t*) calloc(1, sizeof(session_date_range_t) + n_days * sizeof(session_date_t));
     if (!drange) return NULL;
-    drange->start = *start_date;
-    drange->end = *end_date;
+    drange->start  = *start_date;
+    drange->end    = *end_date;
     drange->n_days = n_days;
 
     // Fast fill: write dates[0], then repeated next_day into the array.
@@ -798,8 +891,8 @@ static inline uintptr_t c_ex_profile_register_activation_listener(ex_profile_act
     if (!listener) return -1;
 
     listener->listener_id = (uintptr_t) listener;  // Use the pointer value as a unique ID for deregistration.
-    listener->callback = callback;
-    listener->user_data = user_data;
+    listener->callback    = callback;
+    listener->user_data   = user_data;
 
     if (!EX_PROFILE_ACTIVATION_LISTENERS) {
         EX_PROFILE_ACTIVATION_LISTENERS = listener;
@@ -820,7 +913,7 @@ static inline int c_ex_profile_deregister_activation_listener(uintptr_t listener
     if (!EX_PROFILE_ACTIVATION_LISTENERS) return -1;
 
     ex_profile_activation_listener* current = EX_PROFILE_ACTIVATION_LISTENERS;
-    ex_profile_activation_listener* prev = NULL;
+    ex_profile_activation_listener* prev    = NULL;
 
     while (current) {
         if (current->listener_id == listener_id) {
@@ -833,7 +926,7 @@ static inline int c_ex_profile_deregister_activation_listener(uintptr_t listener
             free(current);
             return 0;
         }
-        prev = current;
+        prev    = current;
         current = current->next;
     }
     return -1;  // Listener ID not found
@@ -845,9 +938,9 @@ static inline session_time_t* c_ex_profile_session_time_new(uint8_t hour, uint8_
     session_time_t* out = (session_time_t*) calloc(1, sizeof(session_time_t));
     if (!out) return NULL;
 
-    out->hour = hour;
-    out->minute = minute;
-    out->second = second;
+    out->hour       = hour;
+    out->minute     = minute;
+    out->second     = second;
     out->nanosecond = nanosecond;
 
     double ts = c_ex_profile_time_to_ts(hour, minute, second, nanosecond);
@@ -855,30 +948,30 @@ static inline session_time_t* c_ex_profile_session_time_new(uint8_t hour, uint8_
     // No active exchange profile, return a default session time representation
     if (!EX_PROFILE) {
         out->elapsed_seconds = ts;
-        out->phase = SESSION_PHASE_UNKNOWN;
+        out->phase           = SESSION_PHASE_UNKNOWN;
         return out;
     }
 
     // Calculate elapsed seconds since continuous session start
     out->elapsed_seconds = c_ex_profile_ts_to_elapsed(ts);
-    out->phase = (uint8_t) (EX_PROFILE->resolve_session_phase(ts));
+    out->phase           = (uint8_t) (EX_PROFILE->resolve_session_phase(ts));
     return out;
 }
 
 static inline int c_ex_profile_session_time_from_ts(double ts, session_time_t* out) {
     if (!out) return -1;
 
-    uint8_t  hour = (uint8_t) (ts / SECONDS_PER_HOUR);
-    uint8_t  minute = (uint8_t) ((ts - hour * SECONDS_PER_HOUR) / SECONDS_PER_MINUTE);
-    uint8_t  second = (uint8_t) (ts - hour * SECONDS_PER_HOUR - minute * SECONDS_PER_MINUTE);
+    uint8_t  hour       = (uint8_t) (ts / SECONDS_PER_HOUR);
+    uint8_t  minute     = (uint8_t) ((ts - hour * SECONDS_PER_HOUR) / SECONDS_PER_MINUTE);
+    uint8_t  second     = (uint8_t) (ts - hour * SECONDS_PER_HOUR - minute * SECONDS_PER_MINUTE);
     uint32_t nanosecond = (uint32_t) ((ts - (uint64_t) ts) * NANOS_PER_SECOND);
 
-    out->hour = hour;
-    out->minute = minute;
-    out->second = second;
-    out->nanosecond = nanosecond;
+    out->hour            = hour;
+    out->minute          = minute;
+    out->second          = second;
+    out->nanosecond      = nanosecond;
     out->elapsed_seconds = c_ex_profile_ts_to_elapsed(ts);
-    out->phase = (uint8_t) (EX_PROFILE ? EX_PROFILE->resolve_session_phase(ts) : SESSION_PHASE_UNKNOWN);
+    out->phase           = (uint8_t) (EX_PROFILE ? EX_PROFILE->resolve_session_phase(ts) : SESSION_PHASE_UNKNOWN);
     return 0;
 }
 
@@ -891,8 +984,8 @@ static inline int c_ex_profile_session_time_from_unix(double unix_ts, session_ti
 static inline session_time_range_t* c_ex_profile_session_trange_between_time(const session_time_t* start_time, const session_time_t* end_time) {
     session_time_range_t* trange = (session_time_range_t*) calloc(1, sizeof(session_time_range_t));
     if (!trange) return NULL;
-    trange->start = *start_time;
-    trange->end = *end_time;
+    trange->start           = *start_time;
+    trange->end             = *end_time;
     trange->elapsed_seconds = end_time->elapsed_seconds - start_time->elapsed_seconds;
     return trange;
 }
@@ -923,9 +1016,9 @@ static inline session_time_range_t* c_ex_profile_session_trange_between_unix(dou
  */
 static inline int c_ex_profile_session_date_init(session_date_t* date, uint16_t year, uint8_t month, uint8_t day) {
     if (!date) return -1;
-    date->year = year;
+    date->year  = year;
     date->month = month;
-    date->day = day;
+    date->day   = day;
     date->stype = EX_PROFILE ? EX_PROFILE->resolve_session_type(year, month, day) : SESSION_TYPE_NORMINAL;
     return 0;
 }
@@ -946,7 +1039,7 @@ static inline int c_ex_profile_session_date_from_unix_sys(double unix_ts, sessio
     struct tm tm_local;
     if (EX_PROFILE) {
         const double adjusted = unix_ts + EX_PROFILE->tz_offset_seconds;
-        const time_t sec = (time_t) adjusted;
+        const time_t sec      = (time_t) adjusted;
         if (!gmtime_r(&sec, &tm_local)) return -1;
     }
     else {
@@ -954,9 +1047,9 @@ static inline int c_ex_profile_session_date_from_unix_sys(double unix_ts, sessio
         if (!localtime_r(&sec, &tm_local)) return -1;
     }
 
-    out->year = (uint16_t) (tm_local.tm_year + 1900);
+    out->year  = (uint16_t) (tm_local.tm_year + 1900);
     out->month = (uint8_t) (tm_local.tm_mon + 1);
-    out->day = (uint8_t) tm_local.tm_mday;
+    out->day   = (uint8_t) tm_local.tm_mday;
     out->stype = EX_PROFILE ? EX_PROFILE->resolve_session_type(out->year, out->month, out->day) : SESSION_TYPE_NORMINAL;
     return 0;
 }
@@ -1038,12 +1131,12 @@ static inline session_date_range_t* c_ex_profile_session_drange_between(const se
     // Normalize order.
     if (c_ex_profile_date_compare(start_date, end_date) == 1) {
         const session_date_t* tmp = start_date;
-        start_date = end_date;
-        end_date = tmp;
+        start_date                = end_date;
+        end_date                  = tmp;
     }
 
     size_t start_idx = c_ex_profile_session_date_index(start_date, EX_TRADE_CALENDAR_CACHE);
-    size_t end_idx = c_ex_profile_session_date_index(end_date, EX_TRADE_CALENDAR_CACHE);
+    size_t end_idx   = c_ex_profile_session_date_index(end_date, EX_TRADE_CALENDAR_CACHE);
     if (start_idx == (size_t) -1 || end_idx == (size_t) -1) return NULL;
 
     // Convert floor-index into a [first >= start_date] index.
@@ -1062,8 +1155,8 @@ static inline session_date_range_t* c_ex_profile_session_drange_between(const se
     session_date_range_t* drange = (session_date_range_t*) calloc(1, sizeof(session_date_range_t) + n_days * sizeof(session_date_t));
     if (!drange) return NULL;
 
-    drange->start = EX_TRADE_CALENDAR_CACHE->dates[start_idx];
-    drange->end = EX_TRADE_CALENDAR_CACHE->dates[end_idx];
+    drange->start  = EX_TRADE_CALENDAR_CACHE->dates[start_idx];
+    drange->end    = EX_TRADE_CALENDAR_CACHE->dates[end_idx];
     drange->n_days = n_days;
 
     for (size_t i = 0u; i < n_days; ++i) {
@@ -1089,7 +1182,7 @@ static inline int c_ex_profile_session_trading_days_before(const session_date_t*
     if (cmp == 1) return -1;  // market_date is before the first trading day in the cache
 
     size_t target = (idx > days) ? (idx - days) : 0u;
-    *out = EX_TRADE_CALENDAR_CACHE->dates[target];
+    *out          = EX_TRADE_CALENDAR_CACHE->dates[target];
     return 0;
 }
 
@@ -1104,15 +1197,15 @@ static inline int c_ex_profile_session_trading_days_after(const session_date_t* 
     int cmp = c_ex_profile_date_compare(EX_TRADE_CALENDAR_CACHE->dates + idx, market_date);
     if (cmp == 1) {
         size_t max_idx = EX_TRADE_CALENDAR_CACHE->n_days - 1u;
-        size_t offset = days - 1u;
-        size_t target = (offset > max_idx) ? max_idx : offset;
-        *out = EX_TRADE_CALENDAR_CACHE->dates[target];
+        size_t offset  = days - 1u;
+        size_t target  = (offset > max_idx) ? max_idx : offset;
+        *out           = EX_TRADE_CALENDAR_CACHE->dates[target];
         return 0;
     }
     else {
         size_t max_idx = EX_TRADE_CALENDAR_CACHE->n_days - 1u;
-        size_t target = (days > (max_idx - idx)) ? max_idx : (idx + days);
-        *out = EX_TRADE_CALENDAR_CACHE->dates[target];
+        size_t target  = (days > (max_idx - idx)) ? max_idx : (idx + days);
+        *out           = EX_TRADE_CALENDAR_CACHE->dates[target];
         return 0;
     }
 }
@@ -1121,7 +1214,7 @@ static inline int c_ex_profile_nearest_trading_date(const session_date_t* market
     if (!market_date || !out) return -1;
 
     if (!EX_TRADE_CALENDAR_CACHE) {
-        *out = *market_date;
+        *out       = *market_date;
         out->stype = EX_PROFILE ? EX_PROFILE->resolve_session_type(out->year, out->month, out->day) : SESSION_TYPE_NORMINAL;
         return c_ex_profile_date_is_valid(out) ? 0 : -1;
     }
@@ -1175,14 +1268,14 @@ static inline int c_ex_profile_trading_days_between(const session_date_t* start_
 
     if (!EX_TRADE_CALENDAR_CACHE) {
         ssize_t start_ordinal = c_ex_profile_date_to_ordinal(start_date);
-        ssize_t end_ordinal = c_ex_profile_date_to_ordinal(end_date);
+        ssize_t end_ordinal   = c_ex_profile_date_to_ordinal(end_date);
         if (start_ordinal == -1 || end_ordinal == -1) return -1;
         *out = end_ordinal - start_ordinal;
         return 0;
     }
 
     ssize_t start_idx = c_ex_profile_session_date_index(start_date, EX_TRADE_CALENDAR_CACHE);
-    ssize_t end_idx = c_ex_profile_session_date_index(end_date, EX_TRADE_CALENDAR_CACHE);
+    ssize_t end_idx   = c_ex_profile_session_date_index(end_date, EX_TRADE_CALENDAR_CACHE);
     if (start_idx == -1 || end_idx == -1) return -1;
     *out = end_idx - start_idx;
     return 0;
@@ -1195,8 +1288,8 @@ static inline int c_ex_profile_session_datetime_from_unix(double unix_ts, sessio
     if (!isfinite(unix_ts)) return -1;
 
     double   tz_offset = EX_PROFILE ? EX_PROFILE->tz_offset_seconds : 0.0;
-    uint32_t ordinal = c_ex_profile_unix_to_ordinal(unix_ts, tz_offset);
-    double   ts = fmod(unix_ts + tz_offset, (double) SECONDS_PER_DAY);
+    uint32_t ordinal   = c_ex_profile_unix_to_ordinal(unix_ts, tz_offset);
+    double   ts        = fmod(unix_ts + tz_offset, (double) SECONDS_PER_DAY);
 
     if (ordinal < 1 || ordinal > EX_PROFILE_MAX_ORDINAL) return -1;
     if (c_ex_profile_date_from_ordinal(ordinal, &out->date) != 0) return -1;
@@ -1204,15 +1297,15 @@ static inline int c_ex_profile_session_datetime_from_unix(double unix_ts, sessio
     if (c_ex_profile_session_time_from_ts(ts, &out->time) != 0) return -1;
 
     out->unix_ts = unix_ts;
-    out->ts = ts;
+    out->ts      = ts;
     out->ordinal = ordinal;
     return 0;
 }
 
 static inline int c_ex_profile_session_datetime_update(session_datetime_t* dt, double unix_ts) {
     double   tz_offset = EX_PROFILE ? EX_PROFILE->tz_offset_seconds : 0.0;
-    uint32_t ordinal = c_ex_profile_unix_to_ordinal(unix_ts, tz_offset);
-    double   ts = fmod(unix_ts + tz_offset, (double) SECONDS_PER_DAY);
+    uint32_t ordinal   = c_ex_profile_unix_to_ordinal(unix_ts, tz_offset);
+    double   ts        = fmod(unix_ts + tz_offset, (double) SECONDS_PER_DAY);
 
     if (ordinal != dt->ordinal) {
         if (ordinal < 1 || ordinal > EX_PROFILE_MAX_ORDINAL) return -1;
@@ -1223,7 +1316,7 @@ static inline int c_ex_profile_session_datetime_update(session_datetime_t* dt, d
 
     if (c_ex_profile_session_time_from_ts(ts, &dt->time) != 0) return -1;
     dt->unix_ts = unix_ts;
-    dt->ts = ts;
+    dt->ts      = ts;
     return 0;
 }
 
