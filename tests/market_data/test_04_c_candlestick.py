@@ -4,6 +4,7 @@ from datetime import date, timedelta
 
 from algo_engine.base.c_market_data.c_candlestick import BarData, DailyBar
 from algo_engine.base.c_market_data.c_market_data import MarketData
+from algo_engine.exchange_profile import PROFILE
 
 
 class TestBarData(unittest.TestCase):
@@ -151,6 +152,13 @@ class TestDailyBar(unittest.TestCase):
         self.assertEqual(bar.session_datetime.timestamp, 0.0)
         self.assertEqual(bar.session_datetime.ts, 0.0)
         self.assertEqual(bar.session_datetime.ordinal, 0)
+
+    def test_date_only_session_type_is_profile_resolved(self):
+        """The date field is set through the session date initializer, so its
+        session type is the active profile's resolution, not the zero default."""
+        market_date = date(2025, 1, 2)
+        bar = self._make_daily_bar(market_date=market_date)
+        self.assertEqual(bar.session_date.session_type, PROFILE.resolve_session_type(market_date))
 
     def test_repr_variants(self):
         single = self._make_daily_bar(bar_span=1)
