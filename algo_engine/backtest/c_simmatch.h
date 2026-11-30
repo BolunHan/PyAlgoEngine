@@ -1140,7 +1140,7 @@ static inline void c_smm_try_match(smm_match_ctx* ctx, smm_order_entry* entry, d
     rpt->meta_info.dtype  = DTYPE_REPORT;
     rpt->meta_info.ticker = order->meta_info.ticker;
     if (c_ex_profile_session_datetime_from_unix(ctx->timestamp, &rpt->meta_info.dt) != 0) {
-        memset(&rpt->meta_info.dt, 0, sizeof(session_datetime_t));
+        c_session_dt_init(&rpt->meta_info.dt);
     }
     rpt->meta_info.dt.date.stype = SESSION_TYPE_NORMINAL;
     rpt->price                   = match_price;
