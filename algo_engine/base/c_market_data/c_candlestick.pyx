@@ -1,10 +1,10 @@
-from cpython.datetime cimport datetime, date, timedelta
+from cpython.datetime cimport PyDateTime_GET_DAY, PyDateTime_GET_MONTH, PyDateTime_GET_YEAR, datetime, date, timedelta
 from cpython.unicode cimport PyUnicode_AsUTF8
 from libc.math cimport NAN
 from libc.stdint cimport uint64_t, uintptr_t
 from libc.string cimport memset
 
-from algo_engine.exchange_profile.c_exchange_profile cimport PROFILE, session_datetime_t
+from algo_engine.exchange_profile.c_exchange_profile cimport PROFILE, c_ex_profile_session_date_init, session_datetime_t
 from .c_market_data cimport md_data_type, md_variant, c_init_buffer
 
 
@@ -204,9 +204,12 @@ cdef class DailyBar(BarData):
 
         cdef md_variant* header = <md_variant*> self.header
         memset(&header.meta_info.dt, 0, sizeof(header.meta_info.dt))
-        header.meta_info.dt.date.year = market_date.year
-        header.meta_info.dt.date.month = market_date.month
-        header.meta_info.dt.date.day = market_date.day
+        c_ex_profile_session_date_init(
+            &header.meta_info.dt.date,
+            PyDateTime_GET_YEAR(market_date),
+            PyDateTime_GET_MONTH(market_date),
+            PyDateTime_GET_DAY(market_date),
+        )
 
     def __repr__(self) -> str:
         if not self.header:
