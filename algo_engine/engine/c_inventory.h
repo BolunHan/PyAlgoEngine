@@ -276,7 +276,7 @@ static inline int c_dma_inventory_init(dma_inventory* inventory, allocator_proto
     if (!inventory) return INVENTORY_ERR_INVALID_INPUT;
     if (!allocator) allocator = c_ap_protocol_from_ptr(inventory);
 
-    inventory->nodes = c_bytemap_ex_new(0, sizeof(dma_inventory_node*), allocator);
+    inventory->nodes = c_bytemap_new(0, sizeof(dma_inventory_node*), allocator);
     if (!inventory->nodes) return INVENTORY_ERR_OOM;
 
     return INVENTORY_OK;
@@ -305,7 +305,7 @@ static inline void c_dma_inventory_dealloc(dma_inventory* inventory) {
             entry = next;
         }
 
-        c_bytemap_ex_free(inventory->nodes);
+        c_bytemap_free(inventory->nodes);
         inventory->nodes = NULL;
     }
 
@@ -345,7 +345,7 @@ static inline int c_dma_inventory_clear(dma_inventory* inventory) {
         entry = next;
     }
 
-    c_bytemap_ex_clear(inventory->nodes);
+    c_bytemap_clear(inventory->nodes);
     return INVENTORY_OK;
 }
 
@@ -763,7 +763,7 @@ static inline int c_dma_inventory_add_inv_long(dma_inventory* inventory, const c
     dma_inventory_node* default_node = NULL;
     char*               stored = NULL;
 
-    int                 ret_code = c_bytemap_ex_set_default(
+    int                 ret_code = c_bytemap_set_default(
         inventory->nodes,
         ticker,
         strlen(ticker),
@@ -827,7 +827,7 @@ static inline int c_dma_inventory_add_inv_short(dma_inventory* inventory, const 
     dma_inventory_node* default_node = NULL;
     char*               stored = NULL;
 
-    int                 ret_code = c_bytemap_ex_set_default(
+    int                 ret_code = c_bytemap_set_default(
         inventory->nodes,
         ticker,
         strlen(ticker),
@@ -892,13 +892,12 @@ static inline int c_dma_inventory_add_inv_short(dma_inventory* inventory, const 
 static inline int c_dma_inventory_get_inv_long(const dma_inventory* inventory, const char* ticker, const dma_inventory_entry** out) {
     if (!inventory || !inventory->nodes || !ticker) return INVENTORY_ERR_INVALID_INPUT;
 
-    char* stored = NULL;
+    const dma_inventory_node* node = NULL;
 
-    int   ret_code = c_bytemap_ex_get_ptr(inventory->nodes, ticker, strlen(ticker), &stored, NULL);
+    int ret_code = c_bytemap_get(inventory->nodes, ticker, strlen(ticker), (char*) &node, NULL);
     if (ret_code == BYTEMAP_ERR_NOT_FOUND) return INVENTORY_ERR_NOT_FOUND;
     if (ret_code != BYTEMAP_OK) return INVENTORY_ERR_INVALID_INPUT;
 
-    const dma_inventory_node* node = *(const dma_inventory_node**) stored;
     if (!node || !node->long_inv) return INVENTORY_ERR_NOT_FOUND;
 
     if (out) *out = node->long_inv;
@@ -916,13 +915,12 @@ static inline int c_dma_inventory_get_inv_long(const dma_inventory* inventory, c
 static inline int c_dma_inventory_get_inv_short(const dma_inventory* inventory, const char* ticker, const dma_inventory_entry** out) {
     if (!inventory || !inventory->nodes || !ticker) return INVENTORY_ERR_INVALID_INPUT;
 
-    char* stored = NULL;
+    const dma_inventory_node* node = NULL;
 
-    int   ret_code = c_bytemap_ex_get_ptr(inventory->nodes, ticker, strlen(ticker), &stored, NULL);
+    int ret_code = c_bytemap_get(inventory->nodes, ticker, strlen(ticker), (char*) &node, NULL);
     if (ret_code == BYTEMAP_ERR_NOT_FOUND) return INVENTORY_ERR_NOT_FOUND;
     if (ret_code != BYTEMAP_OK) return INVENTORY_ERR_INVALID_INPUT;
 
-    const dma_inventory_node* node = *(const dma_inventory_node**) stored;
     if (!node || !node->short_inv) return INVENTORY_ERR_NOT_FOUND;
 
     if (out) *out = node->short_inv;
@@ -939,7 +937,7 @@ static inline int c_dma_inventory_use_inv_long(dma_inventory* inventory, const c
     dma_inventory_node* default_node = NULL;
     char*               stored = NULL;
 
-    int                 ret_code = c_bytemap_ex_set_default(
+    int                 ret_code = c_bytemap_set_default(
         inventory->nodes,
         ticker,
         strlen(ticker),
@@ -984,7 +982,7 @@ static inline int c_dma_inventory_use_inv_short(dma_inventory* inventory, const 
     dma_inventory_node* default_node = NULL;
     char*               stored = NULL;
 
-    int                 ret_code = c_bytemap_ex_set_default(
+    int                 ret_code = c_bytemap_set_default(
         inventory->nodes,
         ticker,
         strlen(ticker),
@@ -1029,13 +1027,12 @@ static inline int c_dma_inventory_use_inv_short(dma_inventory* inventory, const 
 static inline int c_dma_inventory_recall_inv_long(dma_inventory* inventory, const char* ticker, double volume) {
     if (!inventory || !inventory->nodes || !ticker) return INVENTORY_ERR_INVALID_INPUT;
 
-    char* stored = NULL;
+    dma_inventory_node* node = NULL;
 
-    int   ret_code = c_bytemap_ex_get_ptr(inventory->nodes, ticker, strlen(ticker), &stored, NULL);
+    int ret_code = c_bytemap_get(inventory->nodes, ticker, strlen(ticker), (char*) &node, NULL);
     if (ret_code == BYTEMAP_ERR_NOT_FOUND) return INVENTORY_ERR_NOT_FOUND;
     if (ret_code != BYTEMAP_OK) return INVENTORY_ERR_INVALID_INPUT;
 
-    dma_inventory_node* node = *(dma_inventory_node**) stored;
     if (!node) return INVENTORY_ERR_NOT_FOUND;
 
     dma_inventory_entry* lot = node->long_inv;
@@ -1079,13 +1076,12 @@ static inline int c_dma_inventory_recall_inv_long(dma_inventory* inventory, cons
 static inline int c_dma_inventory_recall_inv_short(dma_inventory* inventory, const char* ticker, double volume) {
     if (!inventory || !inventory->nodes || !ticker) return INVENTORY_ERR_INVALID_INPUT;
 
-    char* stored = NULL;
+    dma_inventory_node* node = NULL;
 
-    int   ret_code = c_bytemap_ex_get_ptr(inventory->nodes, ticker, strlen(ticker), &stored, NULL);
+    int ret_code = c_bytemap_get(inventory->nodes, ticker, strlen(ticker), (char*) &node, NULL);
     if (ret_code == BYTEMAP_ERR_NOT_FOUND) return INVENTORY_ERR_NOT_FOUND;
     if (ret_code != BYTEMAP_OK) return INVENTORY_ERR_INVALID_INPUT;
 
-    dma_inventory_node* node = *(dma_inventory_node**) stored;
     if (!node) return INVENTORY_ERR_NOT_FOUND;
 
     dma_inventory_entry* lot = node->short_inv;
@@ -1134,14 +1130,12 @@ static inline int c_dma_inventory_available(const dma_inventory* inventory, cons
     double long_available = 0.;
     double short_available = 0.;
 
-    char*  stored = NULL;
+    const dma_inventory_node* node = NULL;
 
-    int    ret_code = c_bytemap_ex_get_ptr(inventory->nodes, ticker, strlen(ticker), &stored, NULL);
+    int ret_code = c_bytemap_get(inventory->nodes, ticker, strlen(ticker), (char*) &node, NULL);
     if (ret_code != BYTEMAP_OK && ret_code != BYTEMAP_ERR_NOT_FOUND) return INVENTORY_ERR_INVALID_INPUT;
 
     if (ret_code == BYTEMAP_OK) {
-        const dma_inventory_node* node = *(const dma_inventory_node**) stored;
-
         if (node) {
             const dma_inventory_entry* lot = node->long_inv;
             double                     volume = 0.;

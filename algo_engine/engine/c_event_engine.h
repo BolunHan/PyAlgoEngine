@@ -248,14 +248,14 @@ static inline int c_topic_set_init(evt_topic_set* topic_set, allocator_protocol*
     memset(topic_set, 0, sizeof(evt_topic_set));
 
     topic_set->owns_topics = true;
-    topic_set->registry    = c_bytemap_new(0, allocator);
+    topic_set->registry    = c_bytemap_new(0, sizeof(void*), allocator);
     if (!topic_set->registry) return TOPIC_SET_ERR_OOM;
 
-    topic_set->rt_tick    = c_bytemap_new(0, allocator);
-    topic_set->rt_trade   = c_bytemap_new(0, allocator);
-    topic_set->rt_order   = c_bytemap_new(0, allocator);
-    topic_set->evt_launch = c_bytemap_new(0, allocator);
-    topic_set->evt_cancel = c_bytemap_new(0, allocator);
+    topic_set->rt_tick    = c_bytemap_new(0, sizeof(void*), allocator);
+    topic_set->rt_trade   = c_bytemap_new(0, sizeof(void*), allocator);
+    topic_set->rt_order   = c_bytemap_new(0, sizeof(void*), allocator);
+    topic_set->evt_launch = c_bytemap_new(0, sizeof(void*), allocator);
+    topic_set->evt_cancel = c_bytemap_new(0, sizeof(void*), allocator);
 
     if (!topic_set->rt_tick || !topic_set->rt_trade || !topic_set->rt_order || !topic_set->evt_launch || !topic_set->evt_cancel) {
         c_topic_set_dealloc(topic_set);
@@ -286,7 +286,7 @@ static inline int c_topic_set_init(evt_topic_set* topic_set, allocator_protocol*
             return TOPIC_SET_ERR_OOM;
         }
 
-        if (c_bytemap_set(topic_set->registry, bindings[i].key, 0, (void*) canonical, NULL) != BYTEMAP_OK) {
+        if (c_bytemap_set_ptr(topic_set->registry, bindings[i].key, 0, (void*) canonical, 0, NULL) != BYTEMAP_OK) {
             c_topic_free(canonical);
             c_topic_set_dealloc(topic_set);
             return TOPIC_SET_ERR_OOM;
@@ -365,12 +365,12 @@ static inline evt_topic_set* c_topic_set_union(const evt_topic_set* left, const 
 
     memset(merged, 0, sizeof(evt_topic_set));
 
-    merged->registry   = c_bytemap_new(0, allocator);
-    merged->rt_tick    = c_bytemap_new(0, allocator);
-    merged->rt_trade   = c_bytemap_new(0, allocator);
-    merged->rt_order   = c_bytemap_new(0, allocator);
-    merged->evt_launch = c_bytemap_new(0, allocator);
-    merged->evt_cancel = c_bytemap_new(0, allocator);
+    merged->registry   = c_bytemap_new(0, sizeof(void*), allocator);
+    merged->rt_tick    = c_bytemap_new(0, sizeof(void*), allocator);
+    merged->rt_trade   = c_bytemap_new(0, sizeof(void*), allocator);
+    merged->rt_order   = c_bytemap_new(0, sizeof(void*), allocator);
+    merged->evt_launch = c_bytemap_new(0, sizeof(void*), allocator);
+    merged->evt_cancel = c_bytemap_new(0, sizeof(void*), allocator);
 
     if (!merged->registry || !merged->rt_tick || !merged->rt_trade || !merged->rt_order || !merged->evt_launch || !merged->evt_cancel) {
         c_topic_set_free(merged);
@@ -421,7 +421,7 @@ static inline bool c_topic_set_contains_topic(const evt_topic_set* topic_set, co
     if (!topic_set || !topic_set->registry || !topic || !topic->key || topic->key_len == 0) return false;
 
     evt_topic* existing = NULL;
-    return c_bytemap_get(topic_set->registry, topic->key, topic->key_len, (void**) &existing) == BYTEMAP_OK && existing == topic;
+    return c_bytemap_get(topic_set->registry, topic->key, topic->key_len, (char*) (&existing), NULL) == BYTEMAP_OK && existing == topic;
 }
 
 /**
@@ -440,7 +440,7 @@ static inline evt_topic* c_topic_set_get(evt_topic_set* topic_set, const char* t
     if (topic_len == 0) return NULL;
 
     evt_topic* topic = NULL;
-    if (c_bytemap_get(topic_set->registry, topic_literal, topic_len, (void**) &topic) == BYTEMAP_OK) return topic;
+    if (c_bytemap_get(topic_set->registry, topic_literal, topic_len, (char*) (&topic), NULL) == BYTEMAP_OK) return topic;
 
     if (!topic_set->owns_topics) return NULL;
 
@@ -453,7 +453,7 @@ static inline evt_topic* c_topic_set_get(evt_topic_set* topic_set, const char* t
 /**
  * @brief Get the topic registered under this topic's key, or register it.
  *
- * Single probe (c_bytemap_ex_set_default): the stored topic wins on a hit, the
+ * Single probe (c_bytemap_set_default): the stored topic wins on a hit, the
  * given topic is inserted as the default on a miss. Ownership passes to the
  * set only when the key is new; on a hit the caller keeps `topic`.
  *
@@ -464,7 +464,7 @@ static inline evt_topic* c_topic_set_register(evt_topic_set* topic_set, evt_topi
     if (!topic_set || !topic_set->registry || !topic || !topic->key || topic->key_len == 0) return NULL;
 
     char* stored = NULL;
-    if (c_bytemap_ex_set_default(topic_set->registry, topic->key, topic->key_len, (const char*) &topic, sizeof(topic), 0, &stored, NULL) != BYTEMAP_OK) {
+    if (c_bytemap_set_default(topic_set->registry, topic->key, topic->key_len, (const char*) &topic, sizeof(topic), 0, &stored, NULL) != BYTEMAP_OK) {
         return NULL;
     }
 
@@ -485,13 +485,13 @@ static inline evt_topic* c_topic_set_register(evt_topic_set* topic_set, evt_topi
 
             const evt_topic_part_variant* launch_stem = topic_set->launch_order->parts;
             if (part_0->exact.part_len == launch_stem->exact.part_len && memcmp(part_0->exact.part, launch_stem->exact.part, part_0->exact.part_len) == 0) {
-                c_bytemap_set(topic_set->evt_launch, part_1->exact.part, part_1->exact.part_len, (void*) registered, NULL);
+                c_bytemap_set_ptr(topic_set->evt_launch, part_1->exact.part, part_1->exact.part_len, (void*) registered, 0, NULL);
                 return registered;
             }
 
             const evt_topic_part_variant* cancel_stem = topic_set->cancel_order->parts;
             if (part_0->exact.part_len == cancel_stem->exact.part_len && memcmp(part_0->exact.part, cancel_stem->exact.part, part_0->exact.part_len) == 0) {
-                c_bytemap_set(topic_set->evt_cancel, part_1->exact.part, part_1->exact.part_len, (void*) registered, NULL);
+                c_bytemap_set_ptr(topic_set->evt_cancel, part_1->exact.part, part_1->exact.part_len, (void*) registered, 0, NULL);
             }
             return registered;
         }
@@ -515,7 +515,7 @@ static inline evt_topic* c_topic_set_register(evt_topic_set* topic_set, evt_topi
                     break;
             }
 
-            if (map) c_bytemap_set(map, part_1->exact.part, part_1->exact.part_len, (void*) registered, NULL);
+            if (map) c_bytemap_set_ptr(map, part_1->exact.part, part_1->exact.part_len, (void*) registered, 0, NULL);
             return registered;
         }
         default:
@@ -565,7 +565,7 @@ static inline evt_topic* c_md_topic_push(evt_topic_set* topic_set, const md_vari
     // keeps it in step), so a miss means the set does not have it.
     if (map) {
         evt_topic* cached = NULL;
-        if (c_bytemap_get(map, ticker, ticker_len, (void**) &cached) == BYTEMAP_OK) return cached;
+        if (c_bytemap_get(map, ticker, ticker_len, (char*) (&cached), NULL) == BYTEMAP_OK) return cached;
     }
 
     const char* dtype_name = c_md_dtype_name(dtype);
@@ -599,7 +599,7 @@ static inline evt_topic* c_md_topic_push(evt_topic_set* topic_set, const md_vari
         key[pos] = '\0';
 
         evt_topic* cached = NULL;
-        int        hit    = c_bytemap_get(topic_set->registry, key, key_len, (void**) &cached);
+        int        hit    = c_bytemap_get(topic_set->registry, key, key_len, (char*) (&cached), NULL);
 
         if (heap_key) free(heap_key);
         if (hit == BYTEMAP_OK) return cached;
@@ -677,7 +677,7 @@ static inline evt_topic* c_md_topic_dma_launch(evt_topic_set* topic_set, const m
     if (ticker_len == 0) return NULL;
 
     evt_topic* cached = NULL;
-    if (c_bytemap_get(topic_set->evt_launch, ticker, ticker_len, (void**) &cached) == BYTEMAP_OK) return cached;
+    if (c_bytemap_get(topic_set->evt_launch, ticker, ticker_len, (char*) (&cached), NULL) == BYTEMAP_OK) return cached;
 
     const evt_topic_part_variant* stem     = topic_set->launch_order->parts;
     const evt_topic_part_variant* wildcard = stem ? stem->header.next : NULL;
@@ -723,7 +723,7 @@ static inline evt_topic* c_md_topic_dma_cancel(evt_topic_set* topic_set, const m
     if (ticker_len == 0) return NULL;
 
     evt_topic* cached = NULL;
-    if (c_bytemap_get(topic_set->evt_cancel, ticker, ticker_len, (void**) &cached) == BYTEMAP_OK) return cached;
+    if (c_bytemap_get(topic_set->evt_cancel, ticker, ticker_len, (char*) (&cached), NULL) == BYTEMAP_OK) return cached;
 
     const evt_topic_part_variant* stem     = topic_set->cancel_order->parts;
     const evt_topic_part_variant* wildcard = stem ? stem->header.next : NULL;

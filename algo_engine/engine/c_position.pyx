@@ -12,7 +12,7 @@ from libc.math cimport fabs
 from libc.stdint cimport uintptr_t
 from libc.string cimport strcmp
 
-from cbase.bytemap cimport bytemap_entry, c_bytemap_ex_len
+from cbase.bytemap cimport bytemap_entry, c_bytemap_len
 
 from algo_engine.base.c_allocator_protocol cimport MD_DEFAULT_ALLOCATOR
 from algo_engine.base.c_market_data.c_market_data cimport c_md_side_name, md_side, md_trade_instruction, md_trade_report, md_variant
@@ -361,7 +361,7 @@ cdef class PositionManagementService(CCPType):
         while entry:
             algo = (<dma_algo**> entry.value)[0]
             if algo.ticker:
-                if strcmp(algo.ticker, ticker_ptr) == 0 and c_bytemap_ex_len(algo.working_orders):
+                if strcmp(algo.ticker, ticker_ptr) == 0 and c_bytemap_len(algo.working_orders):
                     c_dma_algo_stop(algo)
             entry = entry.next
 

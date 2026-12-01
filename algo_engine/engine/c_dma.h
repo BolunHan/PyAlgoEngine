@@ -283,7 +283,7 @@ static inline int c_dma_init(dma* DMA, mds* MDS, allocator_protocol* allocator) 
     DMA->BALANCE = c_balance_new(protocol);
     if (!DMA->BALANCE) goto fail;
 
-    DMA->positions = c_bytemap_ex_new(8, sizeof(dma_position*), protocol);
+    DMA->positions = c_bytemap_new(8, sizeof(dma_position*), protocol);
     if (!DMA->positions) goto fail;
 
     if (c_dma_order_queue_init(&DMA->requests, protocol) != DMA_OK) goto fail;
@@ -338,18 +338,18 @@ static inline void c_dma_dealloc(dma* DMA) {
     c_dma_order_queue_dealloc(&DMA->requests);
 
     if (DMA->positions) {
-        while (c_bytemap_ex_len(DMA->positions)) {
+        while (c_bytemap_len(DMA->positions)) {
             bytemap_entry* entry    = DMA->positions->first;
             dma_position*  position = *(dma_position**) entry->value;
             uuid_t         position_id;
 
             memcpy(position_id, entry->key, sizeof(uuid_t));
-            c_bytemap_ex_pop(DMA->positions, (const char*) position_id, sizeof(uuid_t), 0, NULL, NULL);
+            c_bytemap_pop(DMA->positions, (const char*) position_id, sizeof(uuid_t), 0, NULL, NULL);
 
             if (position) c_dma_position_free(position);
         }
 
-        c_bytemap_ex_free(DMA->positions);
+        c_bytemap_free(DMA->positions);
         DMA->positions = NULL;
     }
 
@@ -420,7 +420,7 @@ static inline dma_algo* c_dma_new_algo(dma* DMA, uint32_t algo_reg_id, const cha
 
     algo->algo_reg_id = registration->reg_id;
 
-    int ret_code = c_bytemap_ex_set_default(registration->algos, (const char*) algo->algo_id, sizeof(uuid_t), (const char*) &algo, sizeof(dma_algo*), 0, NULL, NULL);
+    int ret_code = c_bytemap_set_default(registration->algos, (const char*) algo->algo_id, sizeof(uuid_t), (const char*) &algo, sizeof(dma_algo*), 0, NULL, NULL);
 
     if (ret_code != BYTEMAP_OK) {
         c_dma_algo_free(algo);
@@ -755,10 +755,9 @@ static inline void c_dma_order_queue_clear(dma_order_queue* queue) {
 static inline dma_order_ctx* c_dma_order_ctx_lookup(dma_algo_engine* engine, const md_trade_instruction* order) {
     if (!engine || !order) return NULL;
 
-    char* stored = NULL;
-    if (c_bytemap_ex_get_ptr(engine->orders, (const char*) &order->order_id, sizeof(long_md_id), &stored, NULL) != BYTEMAP_OK) return NULL;
+    dma_order_ctx* ctx = NULL;
+    if (c_bytemap_get(engine->orders, (const char*) &order->order_id, sizeof(long_md_id), (char*) &ctx, NULL) != BYTEMAP_OK) return NULL;
 
-    dma_order_ctx* ctx = *(dma_order_ctx**) stored;
     return ctx == (const dma_order_ctx*) order ? ctx : NULL;
 }
 

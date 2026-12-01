@@ -461,7 +461,7 @@ static inline dma_risk_limits* c_dma_risk_profile_get_or_insert_limits(dma_risk_
 
     char* stored = NULL;
 
-    int   ret_code = c_bytemap_ex_set_default(
+    int   ret_code = c_bytemap_set_default(
         risk_profile->entries,
         ticker,
         strlen(ticker),
@@ -899,7 +899,7 @@ static inline int c_dma_risk_profile_init(dma_risk_profile* risk_profile, alloca
     if (!risk_profile) return DMA_RISK_ERR_INVALID_INPUT;
     if (!allocator) allocator = c_ap_protocol_from_ptr(risk_profile);
 
-    risk_profile->entries = c_bytemap_ex_new(0, sizeof(dma_risk_limits*), allocator);
+    risk_profile->entries = c_bytemap_new(0, sizeof(dma_risk_limits*), allocator);
     if (!risk_profile->entries) return DMA_RISK_ERR_OOM;
 
     risk_profile->whitelist = NULL;
@@ -930,22 +930,22 @@ static inline void c_dma_risk_profile_dealloc(dma_risk_profile* risk_profile) {
             entry = entry->next;
         }
 
-        c_bytemap_ex_free(risk_profile->entries);
+        c_bytemap_free(risk_profile->entries);
         risk_profile->entries = NULL;
     }
 
     if (risk_profile->whitelist) {
-        c_bytemap_ex_free(risk_profile->whitelist);
+        c_bytemap_free(risk_profile->whitelist);
         risk_profile->whitelist = NULL;
     }
 
     if (risk_profile->blacklist) {
-        c_bytemap_ex_free(risk_profile->blacklist);
+        c_bytemap_free(risk_profile->blacklist);
         risk_profile->blacklist = NULL;
     }
 
     if (risk_profile->margin_rate) {
-        c_bytemap_ex_free(risk_profile->margin_rate);
+        c_bytemap_free(risk_profile->margin_rate);
         risk_profile->margin_rate = NULL;
     }
 
@@ -985,22 +985,22 @@ static inline int c_dma_risk_profile_clear(dma_risk_profile* risk_profile) {
         entry = entry->next;
     }
 
-    c_bytemap_ex_clear(risk_profile->entries);
+    c_bytemap_clear(risk_profile->entries);
 
     c_dma_risk_profile_global_rules_dealloc(risk_profile);
 
     if (risk_profile->whitelist) {
-        c_bytemap_ex_free(risk_profile->whitelist);
+        c_bytemap_free(risk_profile->whitelist);
         risk_profile->whitelist = NULL;
     }
 
     if (risk_profile->blacklist) {
-        c_bytemap_ex_free(risk_profile->blacklist);
+        c_bytemap_free(risk_profile->blacklist);
         risk_profile->blacklist = NULL;
     }
 
     if (risk_profile->margin_rate) {
-        c_bytemap_ex_free(risk_profile->margin_rate);
+        c_bytemap_free(risk_profile->margin_rate);
         risk_profile->margin_rate = NULL;
     }
 
@@ -1023,16 +1023,16 @@ static inline int c_dma_risk_profile_clear(dma_risk_profile* risk_profile) {
 static inline int c_dma_risk_profile_whitelist_add(dma_risk_profile* risk_profile, const char* ticker) {
     if (!risk_profile || !risk_profile->entries || !ticker || !ticker[0]) return DMA_RISK_ERR_INVALID_INPUT;
 
-    if (risk_profile->blacklist && c_bytemap_ex_contains(risk_profile->blacklist, ticker, strlen(ticker)) == BYTEMAP_OK) return DMA_RISK_ERR_CONFLICT;
+    if (risk_profile->blacklist && c_bytemap_contains(risk_profile->blacklist, ticker, strlen(ticker)) == BYTEMAP_OK) return DMA_RISK_ERR_CONFLICT;
 
     if (!risk_profile->whitelist) {
         allocator_protocol* allocator = c_ap_protocol_from_ptr(risk_profile->entries);
-        risk_profile->whitelist       = c_bytemap_ex_new(0, sizeof(uint8_t), allocator);
+        risk_profile->whitelist       = c_bytemap_new(0, sizeof(uint8_t), allocator);
         if (!risk_profile->whitelist) return DMA_RISK_ERR_OOM;
     }
 
     uint8_t marker   = 1;
-    int     ret_code = c_bytemap_ex_set(risk_profile->whitelist, ticker, strlen(ticker), (const char*) &marker, sizeof(marker), 0, NULL);
+    int     ret_code = c_bytemap_set(risk_profile->whitelist, ticker, strlen(ticker), (const char*) &marker, sizeof(marker), 0, NULL);
 
     if (ret_code == BYTEMAP_OK) return DMA_RISK_OK_RET;
 
@@ -1053,12 +1053,12 @@ static inline int c_dma_risk_profile_whitelist_remove(dma_risk_profile* risk_pro
     if (!risk_profile || !ticker || !ticker[0]) return DMA_RISK_ERR_INVALID_INPUT;
     if (!risk_profile->whitelist) return DMA_RISK_OK_RET;
 
-    int ret_code = c_bytemap_ex_pop(risk_profile->whitelist, ticker, strlen(ticker), 0, NULL, NULL);
+    int ret_code = c_bytemap_pop(risk_profile->whitelist, ticker, strlen(ticker), 0, NULL, NULL);
 
     if (ret_code != BYTEMAP_OK && ret_code != BYTEMAP_ERR_NOT_FOUND) return DMA_RISK_ERR_INVALID_INPUT;
 
-    if (c_bytemap_ex_len(risk_profile->whitelist) == 0) {
-        c_bytemap_ex_free(risk_profile->whitelist);
+    if (c_bytemap_len(risk_profile->whitelist) == 0) {
+        c_bytemap_free(risk_profile->whitelist);
         risk_profile->whitelist = NULL;
     }
 
@@ -1079,16 +1079,16 @@ static inline int c_dma_risk_profile_whitelist_remove(dma_risk_profile* risk_pro
 static inline int c_dma_risk_profile_blacklist_add(dma_risk_profile* risk_profile, const char* ticker) {
     if (!risk_profile || !risk_profile->entries || !ticker || !ticker[0]) return DMA_RISK_ERR_INVALID_INPUT;
 
-    if (risk_profile->whitelist && c_bytemap_ex_contains(risk_profile->whitelist, ticker, strlen(ticker)) == BYTEMAP_OK) return DMA_RISK_ERR_CONFLICT;
+    if (risk_profile->whitelist && c_bytemap_contains(risk_profile->whitelist, ticker, strlen(ticker)) == BYTEMAP_OK) return DMA_RISK_ERR_CONFLICT;
 
     if (!risk_profile->blacklist) {
         allocator_protocol* allocator = c_ap_protocol_from_ptr(risk_profile->entries);
-        risk_profile->blacklist       = c_bytemap_ex_new(0, sizeof(uint8_t), allocator);
+        risk_profile->blacklist       = c_bytemap_new(0, sizeof(uint8_t), allocator);
         if (!risk_profile->blacklist) return DMA_RISK_ERR_OOM;
     }
 
     uint8_t marker   = 1;
-    int     ret_code = c_bytemap_ex_set(risk_profile->blacklist, ticker, strlen(ticker), (const char*) &marker, sizeof(marker), 0, NULL);
+    int     ret_code = c_bytemap_set(risk_profile->blacklist, ticker, strlen(ticker), (const char*) &marker, sizeof(marker), 0, NULL);
 
     if (ret_code == BYTEMAP_OK) return DMA_RISK_OK_RET;
 
@@ -1109,12 +1109,12 @@ static inline int c_dma_risk_profile_blacklist_remove(dma_risk_profile* risk_pro
     if (!risk_profile || !ticker || !ticker[0]) return DMA_RISK_ERR_INVALID_INPUT;
     if (!risk_profile->blacklist) return DMA_RISK_OK_RET;
 
-    int ret_code = c_bytemap_ex_pop(risk_profile->blacklist, ticker, strlen(ticker), 0, NULL, NULL);
+    int ret_code = c_bytemap_pop(risk_profile->blacklist, ticker, strlen(ticker), 0, NULL, NULL);
 
     if (ret_code != BYTEMAP_OK && ret_code != BYTEMAP_ERR_NOT_FOUND) return DMA_RISK_ERR_INVALID_INPUT;
 
-    if (c_bytemap_ex_len(risk_profile->blacklist) == 0) {
-        c_bytemap_ex_free(risk_profile->blacklist);
+    if (c_bytemap_len(risk_profile->blacklist) == 0) {
+        c_bytemap_free(risk_profile->blacklist);
         risk_profile->blacklist = NULL;
     }
 
@@ -1138,8 +1138,8 @@ static inline bool c_dma_risk_profile_is_ticker_allowed(const dma_risk_profile* 
 
     size_t ticker_len = strlen(ticker);
 
-    if (risk_profile->blacklist && c_bytemap_ex_contains(risk_profile->blacklist, ticker, ticker_len) == BYTEMAP_OK) return false;
-    if (risk_profile->whitelist && c_bytemap_ex_contains(risk_profile->whitelist, ticker, ticker_len) != BYTEMAP_OK) return false;
+    if (risk_profile->blacklist && c_bytemap_contains(risk_profile->blacklist, ticker, ticker_len) == BYTEMAP_OK) return false;
+    if (risk_profile->whitelist && c_bytemap_contains(risk_profile->whitelist, ticker, ticker_len) != BYTEMAP_OK) return false;
 
     return true;
 }
@@ -1164,10 +1164,10 @@ static inline int c_dma_risk_profile_set_margin_rate(dma_risk_profile* risk_prof
     if (isnan(margin_rate)) {
         if (!risk_profile->margin_rate) return DMA_RISK_OK_RET;
 
-        c_bytemap_ex_pop(risk_profile->margin_rate, ticker, ticker_len, 0, NULL, NULL);
+        c_bytemap_pop(risk_profile->margin_rate, ticker, ticker_len, 0, NULL, NULL);
 
-        if (!c_bytemap_ex_len(risk_profile->margin_rate)) {
-            c_bytemap_ex_free(risk_profile->margin_rate);
+        if (!c_bytemap_len(risk_profile->margin_rate)) {
+            c_bytemap_free(risk_profile->margin_rate);
             risk_profile->margin_rate = NULL;
         }
 
@@ -1178,11 +1178,11 @@ static inline int c_dma_risk_profile_set_margin_rate(dma_risk_profile* risk_prof
 
     if (!risk_profile->margin_rate) {
         allocator_protocol* allocator = c_ap_protocol_from_ptr(risk_profile);
-        risk_profile->margin_rate      = c_bytemap_ex_new(0, sizeof(double), allocator);
+        risk_profile->margin_rate      = c_bytemap_new(0, sizeof(double), allocator);
         if (!risk_profile->margin_rate) return DMA_RISK_ERR_OOM;
     }
 
-    int ret_code = c_bytemap_ex_set(risk_profile->margin_rate, ticker, ticker_len, (const char*) &margin_rate, sizeof(double), 0, NULL);
+    int ret_code = c_bytemap_set_double(risk_profile->margin_rate, ticker, ticker_len, margin_rate, 0);
 
     return ret_code == BYTEMAP_OK ? DMA_RISK_OK_RET : DMA_RISK_ERR_OOM;
 }
@@ -1196,11 +1196,11 @@ static inline int c_dma_risk_profile_set_margin_rate(dma_risk_profile* risk_prof
 static inline double c_dma_risk_profile_get_margin_rate(const dma_risk_profile* risk_profile, const char* ticker) {
     if (!risk_profile || !risk_profile->margin_rate || !ticker) return NAN;
 
-    char* stored = NULL;
+    double margin_rate = NAN;
 
-    if (c_bytemap_ex_get_ptr(risk_profile->margin_rate, ticker, strlen(ticker), &stored, NULL) != BYTEMAP_OK) return NAN;
+    if (c_bytemap_get_double(risk_profile->margin_rate, ticker, strlen(ticker), &margin_rate) != BYTEMAP_OK) return NAN;
 
-    return *(const double*) stored;
+    return margin_rate;
 }
 
 /**
@@ -1396,13 +1396,11 @@ static inline bool c_dma_risk_profile_get_limit(const dma_risk_profile* risk_pro
 static inline dma_risk_limits* c_dma_risk_profile_get_limits(const dma_risk_profile* risk_profile, const char* ticker) {
     if (!risk_profile || !risk_profile->entries || !ticker) return NULL;
 
-    char* stored = NULL;
+    dma_risk_limits* limits = NULL;
 
-    if (c_bytemap_ex_get_ptr(risk_profile->entries, ticker, strlen(ticker), &stored, NULL) != BYTEMAP_OK) return NULL;
+    if (c_bytemap_get(risk_profile->entries, ticker, strlen(ticker), (char*) &limits, NULL) != BYTEMAP_OK) return NULL;
 
-    if (!stored) return NULL;
-
-    return *(dma_risk_limits**) stored;
+    return limits;
 }
 
 /**
@@ -1644,7 +1642,7 @@ static inline dma_risk_type c_dma_risk_profile_check(const dma_risk_profile* ris
 
     // Step 0: the ticker gates.
     if (!c_dma_risk_profile_is_ticker_allowed(risk_profile, check_state->ticker)) {
-        if (risk_profile->blacklist && c_bytemap_ex_contains(risk_profile->blacklist, check_state->ticker, strlen(check_state->ticker)) == BYTEMAP_OK) {
+        if (risk_profile->blacklist && c_bytemap_contains(risk_profile->blacklist, check_state->ticker, strlen(check_state->ticker)) == BYTEMAP_OK) {
             c_dma_risk_violation_format(out, DMA_RISK_TICKER_BLOCKED, "%s rejected! the ticker is blacklisted", check_state->ticker);
             return DMA_RISK_TICKER_BLOCKED;
         }

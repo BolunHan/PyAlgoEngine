@@ -75,7 +75,7 @@ static inline int c_dma_algo_passive_launch(dma* DMA, dma_algo* base, void* user
     dma_algo_engine*  engine = DMA->ALGO_ENGINE;
 
     if (base->status == DMA_ALGO_STATUS_STOPPING || base->status == DMA_ALGO_STATUS_CLOSED || base->status == DMA_ALGO_STATUS_DONE) return DMA_ALGO_OK;
-    if (c_bytemap_ex_len(base->working_orders)) return DMA_ALGO_OK;
+    if (c_bytemap_len(base->working_orders)) return DMA_ALGO_OK;
 
     // The engine owns the working volume; the algo only reads the live total.
     double volume = base->target_volume - base->filled_volume - base->working_volume;
@@ -205,7 +205,7 @@ static inline void c_dma_algo_passive_on_filled(dma* DMA, dma_algo* base, const 
 
     c_dma_algo_set_status(base, DMA_ALGO_STATUS_WORKING);
 
-    if (algo->relaunch && c_bytemap_ex_len(base->working_orders) == 0) c_dma_algo_passive_launch(DMA, base, user_data);
+    if (algo->relaunch && c_bytemap_len(base->working_orders) == 0) c_dma_algo_passive_launch(DMA, base, user_data);
 }
 
 /**

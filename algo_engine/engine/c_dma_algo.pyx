@@ -3,7 +3,7 @@ import enum
 from cpython.bytes cimport PyBytes_FromStringAndSize
 from cpython.unicode cimport PyUnicode_AsUTF8AndSize, PyUnicode_FromStringAndSize
 
-from cbase.bytemap cimport bytemap_entry, bytemap_ret_code, c_bytemap_ex_get_ptr, c_bytemap_gen_seq_id
+from cbase.bytemap cimport bytemap_entry, bytemap_ret_code, c_bytemap_contains, c_bytemap_gen_seq_id, c_bytemap_get
 
 from algo_engine.base.c_allocator_protocol cimport MD_DEFAULT_ALLOCATOR
 from algo_engine.base.c_market_data.c_market_data cimport MarketData, c_get_long_id
@@ -99,7 +99,7 @@ cdef class AlgoRegistry(CCPType):
             raise RuntimeError(f'<{self.__class__.__name__}> not initialized!')
         cdef Py_ssize_t key_len
         cdef const char* key = PyUnicode_AsUTF8AndSize(name, &key_len)
-        return c_bytemap_ex_get_ptr(self.header.entries, key, key_len, NULL, NULL) == bytemap_ret_code.BYTEMAP_OK
+        return c_bytemap_contains(self.header.entries, key, key_len) == bytemap_ret_code.BYTEMAP_OK
 
     cpdef void add_algo(self, str name, type handler):
         if not issubclass(handler, AlgoTemplate):
@@ -113,12 +113,10 @@ cdef class AlgoRegistry(CCPType):
         if not key:
             raise MemoryError(f'<{self.__class__.__name__}> failed to encode the algo name.')
 
-        cdef char* stored = NULL
+        cdef dma_algo_ctx* ctx = NULL
 
-        if c_bytemap_ex_get_ptr(self.header.entries, key, key_len, &stored, NULL) != bytemap_ret_code.BYTEMAP_OK:
+        if c_bytemap_get(self.header.entries, key, key_len, <char*> &ctx, NULL) != bytemap_ret_code.BYTEMAP_OK:
             raise KeyError(f'<{self.__class__.__name__}> has no registered factory named <{name}>.')
-
-        cdef dma_algo_ctx* ctx = (<dma_algo_ctx**> stored)[0]
 
         if not ctx:
             raise KeyError(f'<{self.__class__.__name__}> has no registered factory named <{name}>.')
@@ -134,12 +132,10 @@ cdef class AlgoRegistry(CCPType):
         if not key:
             raise MemoryError(f'<{self.__class__.__name__}> failed to encode the algo name.')
 
-        cdef char* stored = NULL
+        cdef dma_algo_ctx* ctx = NULL
 
-        if c_bytemap_ex_get_ptr(self.header.entries, key, key_len, &stored, NULL) != bytemap_ret_code.BYTEMAP_OK:
+        if c_bytemap_get(self.header.entries, key, key_len, <char*> &ctx, NULL) != bytemap_ret_code.BYTEMAP_OK:
             raise ValueError(f'Invalid name {name}')
-
-        cdef dma_algo_ctx* ctx = (<dma_algo_ctx**> stored)[0]
 
         if not ctx:
             raise ValueError(f'Invalid name {name}')

@@ -8,7 +8,7 @@ from cpython.unicode cimport PyUnicode_AsUTF8, PyUnicode_FromString, PyUnicode_F
 from libc.math cimport NAN
 from libc.string cimport memcpy, strlen
 
-from cbase.bytemap cimport bytemap_entry, c_bytemap_ex_len, c_bytemap_gen_seq_id
+from cbase.bytemap cimport bytemap_entry, c_bytemap_len, c_bytemap_gen_seq_id
 
 from algo_engine.base.c_allocator_protocol cimport MD_DEFAULT_ALLOCATOR
 from algo_engine.base.c_market_data.c_market_data cimport FilterMode, c_md_dtype_name
@@ -370,7 +370,7 @@ cdef class MonitorManager(CCPType):
         def __get__(self):
             if not self.header:
                 raise RuntimeError(f'<{self.__class__.__name__}> not initialized!')
-            return c_bytemap_ex_len(self.header.monitors)
+            return c_bytemap_len(self.header.monitors)
 
 
 cdef class MarketDataService(CCPType):
@@ -421,7 +421,7 @@ cdef class MarketDataService(CCPType):
     def __len__(self):
         if not self.header:
             raise RuntimeError(f'<{self.__class__.__name__}> not initialized!')
-        return c_bytemap_ex_len(self.header.subscriptions)
+        return c_bytemap_len(self.header.subscriptions)
 
     def __call__(self, MarketData market_data):
         self.c_on_market_data(market_data.header)
@@ -519,7 +519,7 @@ cdef class MarketDataService(CCPType):
         def __get__(self):
             if not self.header:
                 raise RuntimeError(f'<{self.__class__.__name__}> not initialized!')
-            return c_bytemap_ex_len(self.header.subscriptions)
+            return c_bytemap_len(self.header.subscriptions)
 
     property n_monitors:
         def __get__(self):

@@ -6,7 +6,7 @@ from cpython.bytes cimport PyBytes_FromStringAndSize
 from cpython.unicode cimport PyUnicode_FromString
 from libc.math cimport NAN
 
-from cbase.bytemap cimport bytemap_entry, c_bytemap_ex_len
+from cbase.bytemap cimport bytemap_entry, c_bytemap_len
 
 from algo_engine.base import TransactionSide
 from algo_engine.base.c_market_data.c_trade_utils cimport report_from_header
@@ -195,13 +195,13 @@ cdef class AlgoTemplate(CCPType):
         def __get__(self):
             if not self.algo_meta:
                 raise RuntimeError(f'<{self.__class__.__name__}> not initialized!')
-            return c_bytemap_ex_len(self.algo_meta.orders)
+            return c_bytemap_len(self.algo_meta.orders)
 
     property n_working_orders:
         def __get__(self):
             if not self.algo_meta:
                 raise RuntimeError(f'<{self.__class__.__name__}> not initialized!')
-            return c_bytemap_ex_len(self.algo_meta.working_orders)
+            return c_bytemap_len(self.algo_meta.working_orders)
 
     property is_active:
         def __get__(self):

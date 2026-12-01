@@ -202,14 +202,14 @@ static inline int c_dma_algo_init(dma_algo* algo, dma* DMA, const char* ticker, 
     dma_algo_engine* engine = DMA ? DMA->ALGO_ENGINE : NULL;
 
     if (engine && engine->algo) {
-        int ret_code = c_bytemap_ex_set(engine->algo, (const char*) algo->algo_id, sizeof(uuid_t), (const char*) &algo, sizeof(dma_algo*), 0, NULL);
+        int ret_code = c_bytemap_set_ptr(engine->algo, (const char*) algo->algo_id, sizeof(uuid_t), (void*) algo, 0, NULL);
         if (ret_code != BYTEMAP_OK) return DMA_ALGO_ERR_OOM;
     }
 
-    algo->orders = c_bytemap_ex_new(16, sizeof(md_trade_instruction*), allocator);
+    algo->orders = c_bytemap_new(16, sizeof(md_trade_instruction*), allocator);
     if (!algo->orders) return DMA_ALGO_ERR_OOM;
 
-    algo->working_orders = c_bytemap_ex_new(16, sizeof(md_trade_instruction*), allocator);
+    algo->working_orders = c_bytemap_new(16, sizeof(md_trade_instruction*), allocator);
     if (!algo->working_orders) return DMA_ALGO_ERR_OOM;
 
     algo->side          = side;
@@ -219,17 +219,16 @@ static inline int c_dma_algo_init(dma_algo* algo, dma* DMA, const char* ticker, 
     // The record starts in IDLE, inside the working set: join its ticker's list.
     if (engine && engine->working_algo) {
         size_t    ticker_len = strlen(ticker);
-        char*     stored     = NULL;
         dma_algo* head       = NULL;
 
-        if (c_bytemap_ex_get_ptr(engine->working_algo, ticker, ticker_len, &stored, NULL) == BYTEMAP_OK) head = *(dma_algo**) stored;
+        c_bytemap_get(engine->working_algo, ticker, ticker_len, (char*) &head, NULL);
 
         algo->prev = NULL;
         algo->next = head;
 
         if (head) head->prev = algo;
 
-        c_bytemap_ex_set(engine->working_algo, ticker, ticker_len, (const char*) &algo, sizeof(dma_algo*), 0, NULL);
+        c_bytemap_set_ptr(engine->working_algo, ticker, ticker_len, (void*) algo, 0, NULL);
     }
 
     return DMA_ALGO_OK;
@@ -269,9 +268,7 @@ static inline void c_dma_algo_gen_uid(dma_algo* algo) {
 
         if (!engine || !engine->algo) return;
 
-        char* stored = NULL;
-
-        if (c_bytemap_ex_get_ptr(engine->algo, (const char*) algo->algo_id, sizeof(uuid_t), &stored, NULL) != BYTEMAP_OK) return;
+        if (c_bytemap_contains(engine->algo, (const char*) algo->algo_id, sizeof(uuid_t)) != BYTEMAP_OK) return;
 
         salt++;
     }
@@ -313,7 +310,7 @@ static inline int c_dma_algo_set_status(dma_algo* algo, dma_algo_status status) 
             char*     stored = NULL;
             dma_algo* head   = NULL;
 
-            if (c_bytemap_ex_set_default(engine->working_algo, algo->ticker, strlen(algo->ticker), (const char*) &empty, sizeof(dma_algo*), 0, &stored, NULL) != BYTEMAP_OK) return DMA_ALGO_ERR_OOM;
+            if (c_bytemap_set_default(engine->working_algo, algo->ticker, strlen(algo->ticker), (const char*) &empty, sizeof(dma_algo*), 0, &stored, NULL) != BYTEMAP_OK) return DMA_ALGO_ERR_OOM;
 
             head = *(dma_algo**) stored;
 
@@ -330,21 +327,18 @@ static inline int c_dma_algo_set_status(dma_algo* algo, dma_algo_status status) 
         // Case 2: Complete
         case DMA_ALGO_STATUS_DONE:
         case DMA_ALGO_STATUS_CLOSED: {
-            if (algo->working_orders && c_bytemap_ex_len(algo->working_orders)) return DMA_ALGO_ERR_WORKING_ORDERS;
+            if (algo->working_orders && c_bytemap_len(algo->working_orders)) return DMA_ALGO_ERR_WORKING_ORDERS;
 
             // A finish time only exists for an algo that was working.
             if (prev_status == DMA_ALGO_STATUS_WORKING && algo->DMA->MDS) algo->ts_finished = algo->DMA->MDS->ts;
 
             if (algo->prev) algo->prev->next = algo->next;
             else {
-                char*     stored = NULL;
-                dma_algo* head   = NULL;
+                dma_algo* head = NULL;
 
-                if (c_bytemap_ex_get_ptr(engine->working_algo, algo->ticker, strlen(algo->ticker), &stored, NULL) == BYTEMAP_OK) head = *(dma_algo**) stored;
-
-                if (head == algo) {
-                    if (algo->next) *(dma_algo**) stored = algo->next;
-                    else c_bytemap_ex_pop(engine->working_algo, algo->ticker, strlen(algo->ticker), 0, NULL, NULL);
+                if (c_bytemap_get(engine->working_algo, algo->ticker, strlen(algo->ticker), (char*) &head, NULL) == BYTEMAP_OK && head == algo) {
+                    if (algo->next) c_bytemap_set_ptr(engine->working_algo, algo->ticker, strlen(algo->ticker), (void*) algo->next, 0, NULL);
+                    else c_bytemap_pop(engine->working_algo, algo->ticker, strlen(algo->ticker), 0, NULL, NULL);
                 }
             }
 
@@ -369,14 +363,11 @@ static inline int c_dma_algo_set_status(dma_algo* algo, dma_algo_status status) 
 
             if (algo->prev) algo->prev->next = algo->next;
             else {
-                char*     stored = NULL;
-                dma_algo* head   = NULL;
+                dma_algo* head = NULL;
 
-                if (c_bytemap_ex_get_ptr(engine->working_algo, algo->ticker, strlen(algo->ticker), &stored, NULL) == BYTEMAP_OK) head = *(dma_algo**) stored;
-
-                if (head == algo) {
-                    if (algo->next) *(dma_algo**) stored = algo->next;
-                    else c_bytemap_ex_pop(engine->working_algo, algo->ticker, strlen(algo->ticker), 0, NULL, NULL);
+                if (c_bytemap_get(engine->working_algo, algo->ticker, strlen(algo->ticker), (char*) &head, NULL) == BYTEMAP_OK && head == algo) {
+                    if (algo->next) c_bytemap_set_ptr(engine->working_algo, algo->ticker, strlen(algo->ticker), (void*) algo->next, 0, NULL);
+                    else c_bytemap_pop(engine->working_algo, algo->ticker, strlen(algo->ticker), 0, NULL, NULL);
                 }
             }
 
@@ -412,15 +403,14 @@ static inline void c_dma_algo_dealloc(dma_algo* algo) {
     if (engine && engine->working_algo && algo->ticker) {
         const char* ticker     = algo->ticker;
         size_t      ticker_len = strlen(ticker);
-        char*       stored     = NULL;
         dma_algo*   head       = NULL;
 
-        if (c_bytemap_ex_get_ptr(engine->working_algo, ticker, ticker_len, &stored, NULL) == BYTEMAP_OK) head = *(dma_algo**) stored;
+        c_bytemap_get(engine->working_algo, ticker, ticker_len, (char*) &head, NULL);
 
         if (algo->prev) algo->prev->next = algo->next;
         else if (head == algo) {
-            if (algo->next) c_bytemap_ex_set(engine->working_algo, ticker, ticker_len, (const char*) &algo->next, sizeof(dma_algo*), 0, NULL);
-            else c_bytemap_ex_pop(engine->working_algo, ticker, ticker_len, 0, NULL, NULL);
+            if (algo->next) c_bytemap_set_ptr(engine->working_algo, ticker, ticker_len, (void*) algo->next, 0, NULL);
+            else c_bytemap_pop(engine->working_algo, ticker, ticker_len, 0, NULL, NULL);
         }
 
         if (algo->next) algo->next->prev = algo->prev;
@@ -429,15 +419,15 @@ static inline void c_dma_algo_dealloc(dma_algo* algo) {
         algo->next = NULL;
     }
 
-    if (engine && engine->algo) c_bytemap_ex_pop(engine->algo, (const char*) algo->algo_id, sizeof(uuid_t), 0, NULL, NULL);
+    if (engine && engine->algo) c_bytemap_pop(engine->algo, (const char*) algo->algo_id, sizeof(uuid_t), 0, NULL, NULL);
 
     if (algo->orders) {
-        c_bytemap_ex_free(algo->orders);
+        c_bytemap_free(algo->orders);
         algo->orders = NULL;
     }
 
     if (algo->working_orders) {
-        c_bytemap_ex_free(algo->working_orders);
+        c_bytemap_free(algo->working_orders);
         algo->working_orders = NULL;
     }
 
@@ -475,11 +465,11 @@ static inline void c_dma_algo_free(dma_algo* algo) {
 static inline const md_trade_instruction* c_dma_algo_get_order(const dma_algo* algo, const long_md_id* order_id) {
     if (!algo || !algo->orders || !order_id) return NULL;
 
-    char* stored = NULL;
+    const md_trade_instruction* order = NULL;
 
-    if (c_bytemap_ex_get_ptr(algo->orders, (const char*) order_id, sizeof(long_md_id), &stored, NULL) != BYTEMAP_OK) return NULL;
+    if (c_bytemap_get(algo->orders, (const char*) order_id, sizeof(long_md_id), (char*) &order, NULL) != BYTEMAP_OK) return NULL;
 
-    return *(const md_trade_instruction**) stored;
+    return order;
 }
 
 /**
@@ -491,11 +481,11 @@ static inline const md_trade_instruction* c_dma_algo_get_order(const dma_algo* a
 static inline const md_trade_instruction* c_dma_algo_get_working_order(const dma_algo* algo, const long_md_id* order_id) {
     if (!algo || !algo->working_orders || !order_id) return NULL;
 
-    char* stored = NULL;
+    const md_trade_instruction* order = NULL;
 
-    if (c_bytemap_ex_get_ptr(algo->working_orders, (const char*) order_id, sizeof(long_md_id), &stored, NULL) != BYTEMAP_OK) return NULL;
+    if (c_bytemap_get(algo->working_orders, (const char*) order_id, sizeof(long_md_id), (char*) &order, NULL) != BYTEMAP_OK) return NULL;
 
-    return *(const md_trade_instruction**) stored;
+    return order;
 }
 
 /**

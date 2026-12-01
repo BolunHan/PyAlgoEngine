@@ -380,7 +380,7 @@ static inline int c_mds_monitor_manager_init(mds_monitor_manager* manager, alloc
     if (!manager) return MDS_ERR_INVALID_INPUT;
     if (!allocator) allocator = c_ap_protocol_from_ptr(manager);
 
-    manager->monitors = c_bytemap_ex_new(0, sizeof(mds_monitor*), allocator);
+    manager->monitors = c_bytemap_new(0, sizeof(mds_monitor*), allocator);
     if (!manager->monitors) return MDS_ERR_OOM;
 
     atomic_init(&manager->enabled, true);
@@ -406,7 +406,7 @@ static inline void c_mds_monitor_manager_dealloc(mds_monitor_manager* manager) {
     }
 
     if (manager->monitors) {
-        c_bytemap_ex_free(manager->monitors);
+        c_bytemap_free(manager->monitors);
         manager->monitors = NULL;
     }
 
@@ -522,12 +522,11 @@ static inline int c_mds_monitor_manager_register_monitor(mds_monitor_manager* ma
         c_mds_monitor_gen_uid(monitor, monitor->name, monitor->name ? strlen(monitor->name) : 0);
     }
 
-    int ret_code = c_bytemap_ex_set(
+    int ret_code = c_bytemap_set_ptr(
         manager->monitors,
         (const char*) monitor->monitor_id,
         sizeof(mds_monitor_id),
-        (const char*) &monitor,
-        sizeof(mds_monitor*),
+        (void*) monitor,
         0,
         NULL
     );
@@ -545,7 +544,7 @@ static inline int c_mds_monitor_manager_register_monitor(mds_monitor_manager* ma
 static inline int c_mds_monitor_manager_unregister_monitor(mds_monitor_manager* manager, mds_monitor* monitor) {
     if (!manager || !monitor || !manager->monitors) return MDS_ERR_INVALID_INPUT;
 
-    int ret_code = c_bytemap_ex_pop(
+    int ret_code = c_bytemap_pop(
         manager->monitors,
         (const char*) monitor->monitor_id,
         sizeof(mds_monitor_id),
@@ -568,12 +567,12 @@ static inline int c_mds_monitor_manager_unregister_monitor(mds_monitor_manager* 
 static inline mds_monitor* c_mds_monitor_manager_get_monitor(const mds_monitor_manager* manager, const mds_monitor_id monitor_id) {
     if (!manager || !manager->monitors) return NULL;
 
-    char* stored = NULL;
+    mds_monitor* monitor = NULL;
 
-    int   ret_code = c_bytemap_ex_get_ptr(manager->monitors, (const char*) monitor_id, sizeof(mds_monitor_id), &stored, NULL);
+    int          ret_code = c_bytemap_get(manager->monitors, (const char*) monitor_id, sizeof(mds_monitor_id), (char*) &monitor, NULL);
     if (ret_code != BYTEMAP_OK) return NULL;
 
-    return *(mds_monitor**) stored;
+    return monitor;
 }
 
 /**
@@ -584,7 +583,7 @@ static inline mds_monitor* c_mds_monitor_manager_get_monitor(const mds_monitor_m
 static inline int c_mds_monitor_manager_clear_monitors(mds_monitor_manager* manager) {
     if (!manager || !manager->monitors) return MDS_ERR_INVALID_INPUT;
 
-    c_bytemap_ex_clear(manager->monitors);
+    c_bytemap_clear(manager->monitors);
     return MDS_OK;
 }
 
@@ -638,12 +637,12 @@ static inline int c_mds_init(mds* MDS, allocator_protocol* allocator) {
     if (!MDS) return MDS_ERR_INVALID_INPUT;
     if (!allocator) allocator = c_ap_protocol_from_ptr(MDS);
 
-    MDS->subscriptions = c_bytemap_ex_new(0, sizeof(mds_subscription), allocator);
+    MDS->subscriptions = c_bytemap_new(0, sizeof(mds_subscription), allocator);
     if (!MDS->subscriptions) return MDS_ERR_OOM;
 
-    MDS->monitors = c_bytemap_ex_new(0, sizeof(mds_monitor*), allocator);
+    MDS->monitors = c_bytemap_new(0, sizeof(mds_monitor*), allocator);
     if (!MDS->monitors) {
-        c_bytemap_ex_free(MDS->subscriptions);
+        c_bytemap_free(MDS->subscriptions);
         MDS->subscriptions = NULL;
         return MDS_ERR_OOM;
     }
@@ -666,12 +665,12 @@ static inline void c_mds_dealloc(mds* MDS) {
     c_mds_clear(MDS);
 
     if (MDS->subscriptions) {
-        c_bytemap_ex_free(MDS->subscriptions);
+        c_bytemap_free(MDS->subscriptions);
         MDS->subscriptions = NULL;
     }
 
     if (MDS->monitors) {
-        c_bytemap_ex_free(MDS->monitors);
+        c_bytemap_free(MDS->monitors);
         MDS->monitors = NULL;
     }
 
@@ -701,8 +700,8 @@ static inline void c_mds_free(mds* MDS) {
 static inline int c_mds_clear(mds* MDS) {
     if (!MDS) return MDS_ERR_INVALID_INPUT;
 
-    if (MDS->subscriptions) c_bytemap_ex_clear(MDS->subscriptions);
-    if (MDS->monitors) c_bytemap_ex_clear(MDS->monitors);
+    if (MDS->subscriptions) c_bytemap_clear(MDS->subscriptions);
+    if (MDS->monitors) c_bytemap_clear(MDS->monitors);
 
     c_session_dt_init(&MDS->ts);
     return MDS_OK;
@@ -744,12 +743,11 @@ static inline int c_mds_register_monitor(mds* MDS, mds_monitor* monitor) {
         c_mds_monitor_gen_uid(monitor, monitor->name, monitor->name ? strlen(monitor->name) : 0);
     }
 
-    int ret_code = c_bytemap_ex_set(
+    int ret_code = c_bytemap_set_ptr(
         MDS->monitors,
         (const char*) monitor->monitor_id,
         sizeof(mds_monitor_id),
-        (const char*) &monitor,
-        sizeof(mds_monitor*),
+        (void*) monitor,
         0,
         NULL
     );
@@ -767,7 +765,7 @@ static inline int c_mds_register_monitor(mds* MDS, mds_monitor* monitor) {
 static inline int c_mds_unregister_monitor(mds* MDS, mds_monitor* monitor) {
     if (!MDS || !monitor || !MDS->monitors) return MDS_ERR_INVALID_INPUT;
 
-    int ret_code = c_bytemap_ex_pop(
+    int ret_code = c_bytemap_pop(
         MDS->monitors,
         (const char*) monitor->monitor_id,
         sizeof(mds_monitor_id),
@@ -790,12 +788,12 @@ static inline int c_mds_unregister_monitor(mds* MDS, mds_monitor* monitor) {
 static inline mds_monitor* c_mds_get_monitor(const mds* MDS, const mds_monitor_id monitor_id) {
     if (!MDS || !MDS->monitors) return NULL;
 
-    char* stored = NULL;
+    mds_monitor* monitor = NULL;
 
-    int   ret_code = c_bytemap_ex_get_ptr(MDS->monitors, (const char*) monitor_id, sizeof(mds_monitor_id), &stored, NULL);
+    int          ret_code = c_bytemap_get(MDS->monitors, (const char*) monitor_id, sizeof(mds_monitor_id), (char*) &monitor, NULL);
     if (ret_code != BYTEMAP_OK) return NULL;
 
-    return *(mds_monitor**) stored;
+    return monitor;
 }
 
 /**
@@ -804,15 +802,15 @@ static inline mds_monitor* c_mds_get_monitor(const mds* MDS, const mds_monitor_i
  * @return The count, or 0.
  */
 static inline size_t c_mds_n_monitors(const mds* MDS) {
-    return MDS && MDS->monitors ? c_bytemap_ex_len(MDS->monitors) : 0;
+    return MDS && MDS->monitors ? c_bytemap_len(MDS->monitors) : 0;
 }
 
 /**
  * @brief Register a ticker on first sight and update its subscription state.
  *
- * Existence is the bytemap's: one `c_bytemap_ex_get_ptr` decides subscribed vs
+ * Existence is the bytemap's: one `c_bytemap_get_ptr` decides subscribed vs
  * first sight from its return code. A hit is updated in place; a miss inserts
- * the zeroed default with `c_bytemap_ex_set_default` and fills the same slot.
+ * the zeroed default with `c_bytemap_set_default` and fills the same slot.
  *
  * @param MDS The service (NULL-safe).
  * @param market_data The observation (NULL-safe).
@@ -840,7 +838,7 @@ static inline int c_mds_update_subscription(mds* MDS, const md_variant* market_d
     size_t ticker_len = strlen(ticker);
     char*  stored     = NULL;
 
-    int    ret_code = c_bytemap_ex_get_ptr(MDS->subscriptions, ticker, ticker_len, &stored, NULL);
+    int    ret_code = c_bytemap_get_ptr(MDS->subscriptions, ticker, ticker_len, &stored, NULL);
     if (ret_code != BYTEMAP_OK && ret_code != BYTEMAP_ERR_NOT_FOUND) return MDS_ERR_INVALID_INPUT;
 
     bool is_new = ret_code == BYTEMAP_ERR_NOT_FOUND;
@@ -852,7 +850,7 @@ static inline int c_mds_update_subscription(mds* MDS, const md_variant* market_d
         c_session_dt_init(&default_subscription.last_trade_update);
         default_subscription.last_price = NAN;
 
-        ret_code = c_bytemap_ex_set_default(
+        ret_code = c_bytemap_set_default(
             MDS->subscriptions,
             ticker,
             ticker_len,
@@ -971,7 +969,7 @@ static inline int c_mds_on_market_data(mds* MDS, const md_variant* market_data) 
     size_t ticker_len = strlen(ticker);
     char*  stored     = NULL;
 
-    int    ret_code = c_bytemap_ex_get_ptr(MDS->subscriptions, ticker, ticker_len, &stored, NULL);
+    int    ret_code = c_bytemap_get_ptr(MDS->subscriptions, ticker, ticker_len, &stored, NULL);
     if (ret_code != BYTEMAP_OK && ret_code != BYTEMAP_ERR_NOT_FOUND) return MDS_ERR_INVALID_INPUT;
 
     bool is_new = ret_code == BYTEMAP_ERR_NOT_FOUND;
@@ -983,7 +981,7 @@ static inline int c_mds_on_market_data(mds* MDS, const md_variant* market_data) 
         c_session_dt_init(&default_subscription.last_trade_update);
         default_subscription.last_price = NAN;
 
-        ret_code = c_bytemap_ex_set_default(
+        ret_code = c_bytemap_set_default(
             MDS->subscriptions,
             ticker,
             ticker_len,
@@ -1103,7 +1101,7 @@ static inline double c_mds_get_market_price(const mds* MDS, const char* ticker) 
 
     char* stored = NULL;
 
-    int   ret_code = c_bytemap_ex_get_ptr(MDS->subscriptions, ticker, strlen(ticker), &stored, NULL);
+    int   ret_code = c_bytemap_get_ptr(MDS->subscriptions, ticker, strlen(ticker), &stored, NULL);
     if (ret_code != BYTEMAP_OK) return NAN;
 
     const mds_subscription* subscription = (const mds_subscription*) stored;

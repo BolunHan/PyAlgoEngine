@@ -400,7 +400,7 @@ static inline int c_dma_protocol_unregister_callback(dma_protocol_ctx* protocol,
     if (!map) return DMA_PROTOCOL_ERR_ENGINE;
 
     evt_hook* hook = NULL;
-    if (c_bytemap_get(map, topic->key, topic->key_len, (void**) &hook) != BYTEMAP_OK || !hook) return DMA_PROTOCOL_ERR_NOT_FOUND;
+    if (c_bytemap_get(map, topic->key, topic->key_len, (char*) (&hook), NULL) != BYTEMAP_OK || !hook) return DMA_PROTOCOL_ERR_NOT_FOUND;
 
     for (size_t i = 0; i < hook->n_callbacks; i++) {
         evt_callback* callback = &hook->callbacks[i];
@@ -412,7 +412,7 @@ static inline int c_dma_protocol_unregister_callback(dma_protocol_ctx* protocol,
         if (ret_code != EVT_RET_OK) return DMA_PROTOCOL_ERR_ENGINE;
 
         if (hook->n_callbacks == 0) {
-            c_bytemap_pop(map, topic->key, topic->key_len, NULL);
+            c_bytemap_pop(map, topic->key, topic->key_len, 0, NULL, NULL);
             c_evt_hook_free(hook);
         }
         return DMA_PROTOCOL_OK;

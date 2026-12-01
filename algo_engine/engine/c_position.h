@@ -200,7 +200,7 @@ static inline dma_position* c_dma_position_new(dma* access, dma_algo_engine* eng
     dma_position* empty  = NULL;
     char*         stored = NULL;
 
-    if (c_bytemap_ex_set_default(access->positions, (const char*) position->position_id, sizeof(uuid_t), (const char*) &empty, sizeof(dma_position*), 0, &stored, NULL) != BYTEMAP_OK || *(dma_position**) stored) {
+    if (c_bytemap_set_default(access->positions, (const char*) position->position_id, sizeof(uuid_t), (const char*) &empty, sizeof(dma_position*), 0, &stored, NULL) != BYTEMAP_OK || *(dma_position**) stored) {
         c_dma_position_dealloc(position);
         c_ap_free(position);
         return NULL;
@@ -235,13 +235,13 @@ static inline int c_dma_position_init(dma_position* position, dma* access, dma_a
     if (!position->default_algo) return POSITION_ERR_OOM;
     c_ap_acquire_ownership(position->default_algo, position);
 
-    position->algos = c_bytemap_ex_new(0, sizeof(dma_algo*), allocator);
+    position->algos = c_bytemap_new(0, sizeof(dma_algo*), allocator);
     if (!position->algos) return POSITION_ERR_OOM;
 
-    position->working_algos = c_bytemap_ex_new(0, sizeof(dma_algo*), allocator);
+    position->working_algos = c_bytemap_new(0, sizeof(dma_algo*), allocator);
     if (!position->working_algos) goto oom;
 
-    position->tickers = c_bytemap_ex_new(0, sizeof(dma_position_ticker), allocator);
+    position->tickers = c_bytemap_new(0, sizeof(dma_position_ticker), allocator);
     if (!position->tickers) goto oom;
 
     c_dma_position_gen_uid(position);
@@ -282,17 +282,17 @@ static inline void c_dma_position_dealloc(dma_position* position) {
     }
 
     if (position->algos) {
-        c_bytemap_ex_free(position->algos);
+        c_bytemap_free(position->algos);
         position->algos = NULL;
     }
 
     if (position->working_algos) {
-        c_bytemap_ex_free(position->working_algos);
+        c_bytemap_free(position->working_algos);
         position->working_algos = NULL;
     }
 
     if (position->tickers) {
-        c_bytemap_ex_free(position->tickers);
+        c_bytemap_free(position->tickers);
         position->tickers = NULL;
     }
 
@@ -307,10 +307,10 @@ static inline void c_dma_position_free(dma_position* position) {
     if (!position) return;
 
     if (position->dma && position->dma->positions) {
-        char* stored = NULL;
+        dma_position* host = NULL;
 
-        if (c_bytemap_ex_get_ptr(position->dma->positions, (const char*) position->position_id, sizeof(uuid_t), &stored, NULL) == BYTEMAP_OK && *(dma_position**) stored == position) {
-            c_bytemap_ex_pop(position->dma->positions, (const char*) position->position_id, sizeof(uuid_t), 0, NULL, NULL);
+        if (c_bytemap_get(position->dma->positions, (const char*) position->position_id, sizeof(uuid_t), (char*) &host, NULL) == BYTEMAP_OK && host == position) {
+            c_bytemap_pop(position->dma->positions, (const char*) position->position_id, sizeof(uuid_t), 0, NULL, NULL);
         }
     }
 
@@ -334,21 +334,21 @@ static inline int c_dma_position_clear(dma_position* position) {
         bytemap_entry* entry = position->algos->first;
 
         while (entry) {
-            bytemap_entry* next   = entry->next;
-            char*          stored = NULL;
+            bytemap_entry* next = entry->next;
+            dma_position*  host = NULL;
 
-            if (c_bytemap_ex_get_ptr(position->algo_engine->position, entry->key, sizeof(uuid_t), &stored, NULL) == BYTEMAP_OK && *(dma_position**) stored == position) {
-                c_bytemap_ex_pop(position->algo_engine->position, entry->key, sizeof(uuid_t), 0, NULL, NULL);
+            if (c_bytemap_get(position->algo_engine->position, entry->key, sizeof(uuid_t), (char*) &host, NULL) == BYTEMAP_OK && host == position) {
+                c_bytemap_pop(position->algo_engine->position, entry->key, sizeof(uuid_t), 0, NULL, NULL);
             }
 
             entry = next;
         }
     }
 
-    c_bytemap_ex_clear(position->algos);
+    c_bytemap_clear(position->algos);
 
-    if (position->working_algos) c_bytemap_ex_clear(position->working_algos);
-    if (position->tickers) c_bytemap_ex_clear(position->tickers);
+    if (position->working_algos) c_bytemap_clear(position->working_algos);
+    if (position->tickers) c_bytemap_clear(position->tickers);
 
     return POSITION_OK;
 }
@@ -396,25 +396,23 @@ static inline void c_dma_position_gen_uid(dma_position* position) {
 static inline int c_dma_position_add_algo(dma_position* position, dma_algo* algo) {
     if (!position || !position->algos || !position->working_algos || !position->tickers || !algo || !algo->ticker) return POSITION_ERR_INVALID_INPUT;
 
-    char* stored = NULL;
-
-    if (c_bytemap_ex_get_ptr(position->algos, (const char*) algo->algo_id, sizeof(uuid_t), &stored, NULL) == BYTEMAP_OK) return POSITION_ERR_INVALID_INPUT;
+    if (c_bytemap_contains(position->algos, (const char*) algo->algo_id, sizeof(uuid_t)) == BYTEMAP_OK) return POSITION_ERR_INVALID_INPUT;
 
     if (position->algo_engine) {
         if (!position->algo_engine->algo) return POSITION_ERR_INVALID_INPUT;
-        if (c_bytemap_ex_get_ptr(position->algo_engine->algo, (const char*) algo->algo_id, sizeof(uuid_t), &stored, NULL) != BYTEMAP_OK) return POSITION_ERR_NOT_FOUND;
+        if (c_bytemap_contains(position->algo_engine->algo, (const char*) algo->algo_id, sizeof(uuid_t)) != BYTEMAP_OK) return POSITION_ERR_NOT_FOUND;
 
         // A record has one host: a second position would steal its events.
-        if (position->algo_engine->position && c_bytemap_ex_get_ptr(position->algo_engine->position, (const char*) algo->algo_id, sizeof(uuid_t), &stored, NULL) == BYTEMAP_OK) return POSITION_ERR_INVALID_INPUT;
+        if (position->algo_engine->position && c_bytemap_contains(position->algo_engine->position, (const char*) algo->algo_id, sizeof(uuid_t)) == BYTEMAP_OK) return POSITION_ERR_INVALID_INPUT;
     }
 
-    if (c_bytemap_ex_set(position->algos, (const char*) algo->algo_id, sizeof(uuid_t), (const char*) &algo, sizeof(dma_algo*), 0, NULL) != BYTEMAP_OK) return POSITION_ERR_OOM;
+    if (c_bytemap_set_ptr(position->algos, (const char*) algo->algo_id, sizeof(uuid_t), (void*) algo, 0, NULL) != BYTEMAP_OK) return POSITION_ERR_OOM;
 
     if (position->algo_engine && position->algo_engine->position) {
         dma_position* host = position;
 
-        if (c_bytemap_ex_set(position->algo_engine->position, (const char*) algo->algo_id, sizeof(uuid_t), (const char*) &host, sizeof(dma_position*), 0, NULL) != BYTEMAP_OK) {
-            c_bytemap_ex_pop(position->algos, (const char*) algo->algo_id, sizeof(uuid_t), 0, NULL, NULL);
+        if (c_bytemap_set_ptr(position->algo_engine->position, (const char*) algo->algo_id, sizeof(uuid_t), (void*) host, 0, NULL) != BYTEMAP_OK) {
+            c_bytemap_pop(position->algos, (const char*) algo->algo_id, sizeof(uuid_t), 0, NULL, NULL);
             return POSITION_ERR_OOM;
         }
     }
@@ -423,11 +421,11 @@ static inline int c_dma_position_add_algo(dma_position* position, dma_algo* algo
     memset(&defaults, 0, sizeof(defaults));
 
     char* ticker_stored = NULL;
-    bool  new_ticker    = c_bytemap_ex_get_ptr(position->tickers, algo->ticker, strlen(algo->ticker), &ticker_stored, NULL) != BYTEMAP_OK;
+    bool  new_ticker    = c_bytemap_get_ptr(position->tickers, algo->ticker, strlen(algo->ticker), &ticker_stored, NULL) != BYTEMAP_OK;
 
-    if (new_ticker && c_bytemap_ex_set_default(position->tickers, algo->ticker, strlen(algo->ticker), (const char*) &defaults, sizeof(defaults), 0, &ticker_stored, NULL) != BYTEMAP_OK) {
-        if (position->algo_engine && position->algo_engine->position) c_bytemap_ex_pop(position->algo_engine->position, (const char*) algo->algo_id, sizeof(uuid_t), 0, NULL, NULL);
-        c_bytemap_ex_pop(position->algos, (const char*) algo->algo_id, sizeof(uuid_t), 0, NULL, NULL);
+    if (new_ticker && c_bytemap_set_default(position->tickers, algo->ticker, strlen(algo->ticker), (const char*) &defaults, sizeof(defaults), 0, &ticker_stored, NULL) != BYTEMAP_OK) {
+        if (position->algo_engine && position->algo_engine->position) c_bytemap_pop(position->algo_engine->position, (const char*) algo->algo_id, sizeof(uuid_t), 0, NULL, NULL);
+        c_bytemap_pop(position->algos, (const char*) algo->algo_id, sizeof(uuid_t), 0, NULL, NULL);
         return POSITION_ERR_OOM;
     }
 
@@ -444,9 +442,9 @@ static inline int c_dma_position_add_algo(dma_position* position, dma_algo* algo
     if (sign > 0) ticker->working_long += algo->working_volume;
     else if (sign < 0) ticker->working_short += algo->working_volume;
 
-    if (c_dma_algo_status_is_active(algo->status) && c_bytemap_ex_set(position->working_algos, (const char*) algo->algo_id, sizeof(uuid_t), (const char*) &algo, sizeof(dma_algo*), 0, NULL) != BYTEMAP_OK) {
-        if (position->algo_engine && position->algo_engine->position) c_bytemap_ex_pop(position->algo_engine->position, (const char*) algo->algo_id, sizeof(uuid_t), 0, NULL, NULL);
-        c_bytemap_ex_pop(position->algos, (const char*) algo->algo_id, sizeof(uuid_t), 0, NULL, NULL);
+    if (c_dma_algo_status_is_active(algo->status) && c_bytemap_set_ptr(position->working_algos, (const char*) algo->algo_id, sizeof(uuid_t), (void*) algo, 0, NULL) != BYTEMAP_OK) {
+        if (position->algo_engine && position->algo_engine->position) c_bytemap_pop(position->algo_engine->position, (const char*) algo->algo_id, sizeof(uuid_t), 0, NULL, NULL);
+        c_bytemap_pop(position->algos, (const char*) algo->algo_id, sizeof(uuid_t), 0, NULL, NULL);
         return POSITION_ERR_OOM;
     }
 
@@ -462,11 +460,11 @@ static inline int c_dma_position_add_algo(dma_position* position, dma_algo* algo
 static inline int c_dma_position_add_algo_by_id(dma_position* position, const unsigned char* algo_id) {
     if (!position || !position->algo_engine || !position->algo_engine->algo || !algo_id) return POSITION_ERR_INVALID_INPUT;
 
-    char* stored = NULL;
+    dma_algo* algo = NULL;
 
-    if (c_bytemap_ex_get_ptr(position->algo_engine->algo, (const char*) algo_id, sizeof(uuid_t), &stored, NULL) != BYTEMAP_OK) return POSITION_ERR_NOT_FOUND;
+    if (c_bytemap_get(position->algo_engine->algo, (const char*) algo_id, sizeof(uuid_t), (char*) &algo, NULL) != BYTEMAP_OK) return POSITION_ERR_NOT_FOUND;
 
-    return c_dma_position_add_algo(position, *(dma_algo**) stored);
+    return c_dma_position_add_algo(position, algo);
 }
 
 /**
@@ -481,16 +479,14 @@ static inline int c_dma_position_add_algo_by_id(dma_position* position, const un
 static inline int c_dma_position_pop_algo(dma_position* position, const unsigned char* algo_id) {
     if (!position || !position->algos || !algo_id) return POSITION_ERR_INVALID_INPUT;
 
-    char* stored = NULL;
+    const dma_algo* algo = NULL;
 
-    if (c_bytemap_ex_get_ptr(position->algos, (const char*) algo_id, sizeof(uuid_t), &stored, NULL) != BYTEMAP_OK) return POSITION_ERR_NOT_FOUND;
-
-    const dma_algo* algo = *(const dma_algo**) stored;
+    if (c_bytemap_get(position->algos, (const char*) algo_id, sizeof(uuid_t), (char*) &algo, NULL) != BYTEMAP_OK) return POSITION_ERR_NOT_FOUND;
 
     if (algo && algo->ticker && position->tickers) {
         char* ticker_stored = NULL;
 
-        if (c_bytemap_ex_get_ptr(position->tickers, algo->ticker, strlen(algo->ticker), &ticker_stored, NULL) == BYTEMAP_OK) {
+        if (c_bytemap_get_ptr(position->tickers, algo->ticker, strlen(algo->ticker), &ticker_stored, NULL) == BYTEMAP_OK) {
             dma_position_ticker* ticker = (dma_position_ticker*) ticker_stored;
 
             ticker->exposure_volume -= algo->exposure_volume;
@@ -517,21 +513,21 @@ static inline int c_dma_position_pop_algo(dma_position* position, const unsigned
                 entry = entry->next;
             }
 
-            if (!hosted) c_bytemap_ex_pop(position->tickers, algo->ticker, strlen(algo->ticker), 0, NULL, NULL);
+            if (!hosted) c_bytemap_pop(position->tickers, algo->ticker, strlen(algo->ticker), 0, NULL, NULL);
         }
     }
 
-    if (position->working_algos) c_bytemap_ex_pop(position->working_algos, (const char*) algo_id, sizeof(uuid_t), 0, NULL, NULL);
+    if (position->working_algos) c_bytemap_pop(position->working_algos, (const char*) algo_id, sizeof(uuid_t), 0, NULL, NULL);
 
     if (position->algo_engine && position->algo_engine->position) {
-        char* host_stored = NULL;
+        dma_position* host = NULL;
 
-        if (c_bytemap_ex_get_ptr(position->algo_engine->position, (const char*) algo_id, sizeof(uuid_t), &host_stored, NULL) == BYTEMAP_OK && *(dma_position**) host_stored == position) {
-            c_bytemap_ex_pop(position->algo_engine->position, (const char*) algo_id, sizeof(uuid_t), 0, NULL, NULL);
+        if (c_bytemap_get(position->algo_engine->position, (const char*) algo_id, sizeof(uuid_t), (char*) &host, NULL) == BYTEMAP_OK && host == position) {
+            c_bytemap_pop(position->algo_engine->position, (const char*) algo_id, sizeof(uuid_t), 0, NULL, NULL);
         }
     }
 
-    c_bytemap_ex_pop(position->algos, (const char*) algo_id, sizeof(uuid_t), 0, NULL, NULL);
+    c_bytemap_pop(position->algos, (const char*) algo_id, sizeof(uuid_t), 0, NULL, NULL);
     return POSITION_OK;
 }
 
@@ -544,11 +540,11 @@ static inline int c_dma_position_pop_algo(dma_position* position, const unsigned
 static inline dma_algo* c_dma_position_get_algo(const dma_position* position, const unsigned char* algo_id) {
     if (!position || !position->algos || !algo_id) return NULL;
 
-    char* stored = NULL;
+    dma_algo* algo = NULL;
 
-    if (c_bytemap_ex_get_ptr(position->algos, (const char*) algo_id, sizeof(uuid_t), &stored, NULL) != BYTEMAP_OK) return NULL;
+    if (c_bytemap_get(position->algos, (const char*) algo_id, sizeof(uuid_t), (char*) &algo, NULL) != BYTEMAP_OK) return NULL;
 
-    return *(dma_algo**) stored;
+    return algo;
 }
 
 // ========== Public APIs (Queries) ==========
@@ -559,7 +555,7 @@ static inline dma_algo* c_dma_position_get_algo(const dma_position* position, co
  * @return The count, or 0.
  */
 static inline size_t c_dma_position_n_algos(const dma_position* position) {
-    return position && position->algos ? c_bytemap_ex_len(position->algos) : 0;
+    return position && position->algos ? c_bytemap_len(position->algos) : 0;
 }
 
 /**
@@ -568,7 +564,7 @@ static inline size_t c_dma_position_n_algos(const dma_position* position) {
  * @return The count, or 0.
  */
 static inline size_t c_dma_position_n_working_algos(const dma_position* position) {
-    return position && position->working_algos ? c_bytemap_ex_len(position->working_algos) : 0;
+    return position && position->working_algos ? c_bytemap_len(position->working_algos) : 0;
 }
 
 /**
@@ -582,7 +578,7 @@ static inline double c_dma_position_get_exposure(const dma_position* position, c
 
     char* stored = NULL;
 
-    if (c_bytemap_ex_get_ptr(position->tickers, ticker, strlen(ticker), &stored, NULL) != BYTEMAP_OK) return 0.;
+    if (c_bytemap_get_ptr(position->tickers, ticker, strlen(ticker), &stored, NULL) != BYTEMAP_OK) return 0.;
 
     return ((const dma_position_ticker*) stored)->exposure_volume;
 }
@@ -605,7 +601,7 @@ static inline int c_dma_position_get_working(const dma_position* position, const
 
     char* stored = NULL;
 
-    if (c_bytemap_ex_get_ptr(position->tickers, ticker, strlen(ticker), &stored, NULL) != BYTEMAP_OK) return POSITION_OK;
+    if (c_bytemap_get_ptr(position->tickers, ticker, strlen(ticker), &stored, NULL) != BYTEMAP_OK) return POSITION_OK;
 
     const dma_position_ticker* cache = (const dma_position_ticker*) stored;
 
@@ -640,7 +636,7 @@ static inline double c_dma_position_notional(const dma_position* position, const
 
     char* stored = NULL;
 
-    if (c_bytemap_ex_get_ptr(position->tickers, ticker, strlen(ticker), &stored, NULL) != BYTEMAP_OK) return 0.;
+    if (c_bytemap_get_ptr(position->tickers, ticker, strlen(ticker), &stored, NULL) != BYTEMAP_OK) return 0.;
 
     return ((const dma_position_ticker*) stored)->filled_notional;
 }
@@ -660,7 +656,7 @@ static inline double c_dma_position_pnl(const dma_position* position, const char
 
     char* stored = NULL;
 
-    if (c_bytemap_ex_get_ptr(position->tickers, ticker, strlen(ticker), &stored, NULL) != BYTEMAP_OK) return 0.;
+    if (c_bytemap_get_ptr(position->tickers, ticker, strlen(ticker), &stored, NULL) != BYTEMAP_OK) return 0.;
 
     const dma_position_ticker* cache = (const dma_position_ticker*) stored;
 
@@ -697,7 +693,7 @@ static inline int c_dma_position_add_exposure(dma_position* position, const char
 
     char*               stored = NULL;
 
-    if (c_bytemap_ex_set_default(position->tickers, ticker, strlen(ticker), (const char*) &defaults, sizeof(defaults), 0, &stored, NULL) != BYTEMAP_OK) return POSITION_ERR_OOM;
+    if (c_bytemap_set_default(position->tickers, ticker, strlen(ticker), (const char*) &defaults, sizeof(defaults), 0, &stored, NULL) != BYTEMAP_OK) return POSITION_ERR_OOM;
 
     dma_position_ticker* cache = (dma_position_ticker*) stored;
     int                  sign  = c_md_side_sign(side);
@@ -838,15 +834,13 @@ static inline int c_dma_position_fully_unwind(dma_position* position) {
 
     if (!registry || !registry->entries) return POSITION_ERR_INVALID_INPUT;
 
-    char* stored = NULL;
+    dma_algo_ctx* registration = NULL;
 
-    if (c_bytemap_ex_get_ptr(registry->entries, DMA_POSITION_DEFAULT_ALGO, strlen(DMA_POSITION_DEFAULT_ALGO), &stored, NULL) != BYTEMAP_OK) return POSITION_ERR_NOT_FOUND;
-
-    dma_algo_ctx* registration = *(dma_algo_ctx**) stored;
+    if (c_bytemap_get(registry->entries, DMA_POSITION_DEFAULT_ALGO, strlen(DMA_POSITION_DEFAULT_ALGO), (char*) &registration, NULL) != BYTEMAP_OK) return POSITION_ERR_NOT_FOUND;
 
     if (!registration || !registration->algo_new_fn) return POSITION_ERR_NOT_FOUND;
 
-    size_t n_tickers = c_bytemap_ex_len(position->tickers);
+    size_t n_tickers = c_bytemap_len(position->tickers);
 
     if (!n_tickers) return POSITION_OK;
 
