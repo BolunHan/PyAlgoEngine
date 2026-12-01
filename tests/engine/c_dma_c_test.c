@@ -972,7 +972,7 @@ static void test_dma_lifecycle_and_gate(void) {
     dma_algo_engine* engine = access->ALGO_ENGINE;
     CHECK(engine != NULL);
     CHECK(access->positions != NULL);
-    CHECK(c_bytemap_ex_len(access->positions) == 0);
+    CHECK(c_bytemap_len(access->positions) == 0);
 
     dma_risk_profile* risk = access->RISK_PROFILE;
     set_full_ticker_rules(risk, "AAPL", 100., 100., 100., 100., 1000., 1000.);
@@ -1685,10 +1685,10 @@ static void test_inventory(void) {
 
     // A use-only ticker still creates its node and ticker copy.
     CHECK(c_dma_inventory_use_inv_short(inventory, "MSFT", 5.) == INVENTORY_OK);
-    CHECK(c_bytemap_ex_len(inventory->nodes) == 2);
+    CHECK(c_bytemap_len(inventory->nodes) == 2);
 
     CHECK(c_dma_inventory_clear(inventory) == INVENTORY_OK);
-    CHECK(c_bytemap_ex_len(inventory->nodes) == 0);
+    CHECK(c_bytemap_len(inventory->nodes) == 0);
 
     // A standalone lot block is allocator-zeroed and frees its event lists.
     dma_inventory_entry* standalone = c_dma_inventory_entry_new(g_allocator);
@@ -1788,7 +1788,7 @@ static void test_inventory_corporate_actions(void) {
     CHECK(c_dma_inventory_stock_conversion(inventory, record_date, ex_date, "AAPL", "X", 0.) == INVENTORY_ERR_INVALID_INPUT);
 
     CHECK(c_dma_inventory_clear(inventory) == INVENTORY_OK);
-    CHECK(c_bytemap_ex_len(inventory->nodes) == 0);
+    CHECK(c_bytemap_len(inventory->nodes) == 0);
 
     c_dma_inventory_free(inventory);
 }
@@ -1879,8 +1879,8 @@ static int test_algo_stop(dma* access, dma_algo* algo, void* user_data) {
 static void test_algo_engine(void) {
     dma_algo_registry* registry = c_dma_algo_registry_new(g_allocator);
     CHECK(registry != NULL);
-    CHECK(c_bytemap_ex_len(registry->entries) == 0);
-    CHECK(c_bytemap_ex_len(registry->id_map) == 0);
+    CHECK(c_bytemap_len(registry->entries) == 0);
+    CHECK(c_bytemap_len(registry->id_map) == 0);
 
     dma_algo_ctx* reg_one = c_dma_algo_registry_reg(registry, "passive", test_algo_factory, 0);
     CHECK(reg_one != NULL);
@@ -1890,8 +1890,8 @@ static void test_algo_engine(void) {
     dma_algo_ctx* reg_two = c_dma_algo_registry_reg(registry, "passive", test_algo_factory, 0);
     CHECK(reg_two != NULL);
     CHECK(reg_two->reg_id == 2);
-    CHECK(c_bytemap_ex_len(registry->entries) == 1);
-    CHECK(c_bytemap_ex_len(registry->id_map) == 2);
+    CHECK(c_bytemap_len(registry->entries) == 1);
+    CHECK(c_bytemap_len(registry->id_map) == 2);
     CHECK(c_dma_algo_registry_get(registry, 1) == reg_one);
     CHECK(c_dma_algo_registry_get(registry, 2) == reg_two);
     CHECK(c_dma_algo_registry_get(registry, 3) == NULL);
@@ -1937,22 +1937,20 @@ static void test_algo_engine(void) {
     CHECK(created != NULL);
     CHECK(created->algo_reg_id == engine_ctx->reg_id);
     CHECK(c_dma_new_algo(access, 9999, "AAPL", SIDE_LONG_OPEN, 10., NULL, g_allocator) == NULL);
-    CHECK(c_bytemap_ex_len(engine_ctx->algos) == 1);
-    CHECK(c_bytemap_ex_len(engine->algo) == 1);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 1);  // IDLE is inside the working set.
+    CHECK(c_bytemap_len(engine_ctx->algos) == 1);
+    CHECK(c_bytemap_len(engine->algo) == 1);
+    CHECK(c_bytemap_len(engine->working_algo) == 1);  // IDLE is inside the working set.
 
     md_trade_instruction* order = c_dma_algo_engine_new_order(engine, created, 10., 10.);
     CHECK(order != NULL);
-    CHECK(c_bytemap_ex_len(engine->orders) == 1);
-    CHECK(c_bytemap_ex_len(engine->working_orders_by_id) == 1);
-    CHECK(c_bytemap_ex_len(engine->working_orders_by_ticker) == 1);
-    CHECK(c_bytemap_ex_len(engine_ctx->orders) == 1);
+    CHECK(c_bytemap_len(engine->orders) == 1);
+    CHECK(c_bytemap_len(engine->working_orders_by_id) == 1);
+    CHECK(c_bytemap_len(engine->working_orders_by_ticker) == 1);
+    CHECK(c_bytemap_len(engine_ctx->orders) == 1);
     CHECK(c_dma_algo_get_working_order(created, &order->order_id) == order);
 
-    char* order_stored = NULL;
-    CHECK(c_bytemap_ex_get_ptr(engine->orders, (const char*) &order->order_id, sizeof(long_md_id), &order_stored, NULL) == BYTEMAP_OK);
-
-    dma_order_ctx* order_ctx = *(dma_order_ctx**) order_stored;
+    dma_order_ctx* order_ctx = NULL;
+    CHECK(c_bytemap_get(engine->orders, (const char*) &order->order_id, sizeof(long_md_id), (char*) &order_ctx, NULL) == BYTEMAP_OK);
 
     // The order leaves IDLE through the sent entry; the fill flow accepts it.
     order->order_state = STATE_SENT;
@@ -1979,27 +1977,25 @@ static void test_algo_engine(void) {
     CHECK(c_dma_algo_engine_on_trade(engine, &fill_one) == DMA_ALGO_OK);
     CHECK(order->filled_volume == 4.);
     CHECK(order->order_state == STATE_SENT);  // The fill books; the state column is the order report's.
-    CHECK(c_bytemap_ex_len(order_ctx->reports) == 1);
+    CHECK(c_bytemap_len(order_ctx->reports) == 1);
     CHECK(created->working_volume == 6.);
 
     CHECK(c_dma_algo_engine_on_trade(engine, &fill_one) == DMA_ALGO_OK);  // The trade-id gate.
     CHECK(order->filled_volume == 4.);
-    CHECK(c_bytemap_ex_len(order_ctx->reports) == 1);
+    CHECK(c_bytemap_len(order_ctx->reports) == 1);
     CHECK(created->working_volume == 6.);
 
     CHECK(c_dma_algo_engine_on_trade(engine, &fill_two) == DMA_ALGO_OK);
     CHECK(order->filled_volume == 10.);
     CHECK(order->order_state == STATE_SENT);
-    CHECK(c_bytemap_ex_len(order_ctx->reports) == 2);
+    CHECK(c_bytemap_len(order_ctx->reports) == 2);
     CHECK(created->working_volume == 0.);
 
     md_trade_instruction* cancel_order = c_dma_algo_engine_new_order(engine, created, 10., 10.);
     CHECK(cancel_order != NULL);
 
-    order_stored = NULL;
-    CHECK(c_bytemap_ex_get_ptr(engine->orders, (const char*) &cancel_order->order_id, sizeof(long_md_id), &order_stored, NULL) == BYTEMAP_OK);
-
-    dma_order_ctx* cancel_ctx = *(dma_order_ctx**) order_stored;
+    dma_order_ctx* cancel_ctx = NULL;
+    CHECK(c_bytemap_get(engine->orders, (const char*) &cancel_order->order_id, sizeof(long_md_id), (char*) &cancel_ctx, NULL) == BYTEMAP_OK);
 
     md_trade_report cancel_report;
     memset(&cancel_report, 0, sizeof(cancel_report));
@@ -2021,8 +2017,8 @@ static void test_algo_engine(void) {
     CHECK(cancel_order->order_state == STATE_CANCELED);
     CHECK(cancel_order->filled_volume == 0.);
     CHECK(created->working_volume == 0.);
-    CHECK(c_bytemap_ex_len(cancel_ctx->reports) == 1);
-    CHECK(c_bytemap_ex_len(engine->working_orders_by_id) == 1);
+    CHECK(c_bytemap_len(cancel_ctx->reports) == 1);
+    CHECK(c_bytemap_len(engine->working_orders_by_id) == 1);
 
     CHECK(c_dma_algo_engine_on_order(engine, cancel_order) == DMA_ALGO_ERR_NOT_FOUND);
 
@@ -2030,8 +2026,8 @@ static void test_algo_engine(void) {
     filled.order_state = STATE_FILLED;
     CHECK(c_dma_algo_engine_on_order(engine, &filled) == DMA_ALGO_OK);
     CHECK(c_dma_algo_engine_on_order(engine, order) == DMA_ALGO_ERR_NOT_FOUND);
-    CHECK(c_bytemap_ex_len(engine->working_orders_by_id) == 0);
-    CHECK(c_bytemap_ex_len(engine->orders) == 2);
+    CHECK(c_bytemap_len(engine->working_orders_by_id) == 0);
+    CHECK(c_bytemap_len(engine->orders) == 2);
     CHECK(c_dma_algo_get_working_order(created, &order->order_id) == NULL);
     CHECK(c_dma_algo_get_order(created, &order->order_id) == order);
 
@@ -2056,19 +2052,19 @@ static void test_algo_engine(void) {
     CHECK(((dma_order_ctx*) local_order)->flags == DMA_ORDER_CANCELED);
     CHECK(local_ctx.canceled_hits == 1);
     CHECK(c_dma_algo_get_working_order(created, &local_order->order_id) == NULL);
-    CHECK(c_bytemap_ex_len(engine->working_orders_by_id) == 0);
+    CHECK(c_bytemap_len(engine->working_orders_by_id) == 0);
 
     c_dma_algo_engine_free_orders(engine, created);
-    CHECK(c_bytemap_ex_len(engine->orders) == 0);
-    CHECK(c_bytemap_ex_len(created->orders) == 0);
-    CHECK(c_bytemap_ex_len(created->working_orders) == 0);
-    CHECK(c_bytemap_ex_len(engine_ctx->algos) == 1);
-    CHECK(c_bytemap_ex_len(engine_ctx->orders) == 0);
+    CHECK(c_bytemap_len(engine->orders) == 0);
+    CHECK(c_bytemap_len(created->orders) == 0);
+    CHECK(c_bytemap_len(created->working_orders) == 0);
+    CHECK(c_bytemap_len(engine_ctx->algos) == 1);
+    CHECK(c_bytemap_len(engine_ctx->orders) == 0);
 
     // The engine owns the algo record and releases it with the engine. The
     // record never left IDLE, so it is still on the working list.
-    CHECK(c_bytemap_ex_len(engine->algo) == 1);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 1);
+    CHECK(c_bytemap_len(engine->algo) == 1);
+    CHECK(c_bytemap_len(engine->working_algo) == 1);
 
     c_dma_free(access);
     c_dma_algo_registry_free(registry);
@@ -2149,13 +2145,13 @@ static void test_position(void) {
     CHECK(position->algo_engine == engine);
     CHECK(strcmp(position->default_algo, "position") == 0);
     CHECK(position->callbacks == NULL);
-    CHECK(c_bytemap_ex_len(access->positions) == 1);
+    CHECK(c_bytemap_len(access->positions) == 1);
 
     dma_position* defaulted = c_dma_position_new(access, engine, NULL, g_allocator);
     CHECK(defaulted != NULL);
     CHECK(strcmp(defaulted->default_algo, DMA_POSITION_DEFAULT_ALGO) == 0);
     c_dma_position_free(defaulted);
-    CHECK(c_bytemap_ex_len(access->positions) == 1);
+    CHECK(c_bytemap_len(access->positions) == 1);
 
     static const unsigned char zero_id[16] = {0};
     CHECK(memcmp(position->position_id, zero_id, sizeof(uuid_t)) != 0);
@@ -2213,10 +2209,10 @@ static void test_position(void) {
     CHECK(c_dma_position_add_algo_by_id(position, algo_a->algo_id) == POSITION_ERR_INVALID_INPUT);
     CHECK(c_dma_position_get_algo(position, algo_a->algo_id) == algo_a);
     CHECK(c_dma_position_get_algo(position, algo_b->algo_id) == algo_b);
-    CHECK(c_bytemap_ex_len(position->algos) == 2);
-    CHECK(c_bytemap_ex_len(position->working_algos) == 2);
-    CHECK(c_bytemap_ex_len(position->tickers) == 1);
-    CHECK(c_bytemap_ex_len(engine->position) == 2);
+    CHECK(c_bytemap_len(position->algos) == 2);
+    CHECK(c_bytemap_len(position->working_algos) == 2);
+    CHECK(c_bytemap_len(position->tickers) == 1);
+    CHECK(c_bytemap_len(engine->position) == 2);
     CHECK(c_dma_position_n_algos(position) == 2);
     CHECK(c_dma_position_n_working_algos(position) == 2);
     CHECK(c_dma_position_get_exposure(position, "AAPL") == 0.);
@@ -2230,10 +2226,10 @@ static void test_position(void) {
     // A second position hosts its own subset; a record cannot be hosted twice.
     dma_position* other = c_dma_position_new(access, engine, "position", g_allocator);
     CHECK(other != NULL);
-    CHECK(c_bytemap_ex_len(access->positions) == 2);
+    CHECK(c_bytemap_len(access->positions) == 2);
     CHECK(c_dma_position_add_algo(other, algo_c) == POSITION_OK);
     CHECK(c_dma_position_add_algo(other, algo_a) == POSITION_ERR_INVALID_INPUT);
-    CHECK(c_bytemap_ex_len(engine->position) == 3);
+    CHECK(c_bytemap_len(engine->position) == 3);
 
     CHECK(c_dma_position_register_callback(other, on_listed, (void*) test_position_on_listed, &other_ctx, NULL) == POSITION_OK);
     CHECK(c_dma_position_register_callback(other, on_filled, (void*) test_position_on_filled, &other_ctx, NULL) == POSITION_OK);
@@ -2340,7 +2336,7 @@ static void test_position(void) {
     done_order->order_state = STATE_CANCELED;
     CHECK(c_dma_algo_engine_on_order_canceled_inplace(engine, (dma_order_ctx*) done_order) == DMA_ALGO_OK);
     CHECK(c_dma_position_n_working_algos(position) == 1);
-    CHECK(c_bytemap_ex_len(position->working_algos) == 1);
+    CHECK(c_bytemap_len(position->working_algos) == 1);
 
     algo_ctx.stop_hits = 0;
     CHECK(c_dma_position_fully_stop(position) == POSITION_OK);
@@ -2351,7 +2347,7 @@ static void test_position(void) {
     CHECK(c_dma_algo_registry_reg(engine->registry, DMA_POSITION_DEFAULT_ALGO, test_algo_factory, 0) != NULL);
     CHECK(c_dma_position_fully_unwind(position) == POSITION_OK);
     CHECK(c_dma_position_n_algos(position) == 3);
-    CHECK(c_bytemap_ex_len(engine->position) == 4);
+    CHECK(c_bytemap_len(engine->position) == 4);
     CHECK(c_dma_position_n_working_algos(position) == 2);
 
     CHECK(c_dma_position_fully_stop(NULL) == POSITION_ERR_INVALID_INPUT);
@@ -2367,7 +2363,7 @@ static void test_position(void) {
     CHECK(c_dma_position_add_exposure(position, "EXPO", 100., 1050., 2.5, SIDE_LONG_OPEN) == POSITION_OK);
     CHECK(c_dma_position_get_exposure(position, "EXPO") == 100.);
     CHECK(c_dma_position_notional(position, "EXPO") == 1050.);
-    CHECK(c_bytemap_ex_get_ptr(position->tickers, "EXPO", 4, &expo_stored, NULL) == BYTEMAP_OK);
+    CHECK(c_bytemap_get_ptr(position->tickers, "EXPO", 4, &expo_stored, NULL) == BYTEMAP_OK);
     CHECK(((dma_position_ticker*) expo_stored)->multiplier == 2.5);
     CHECK(c_dma_position_add_exposure(NULL, "EXPO", 100., 1050., 1., SIDE_LONG_OPEN) == POSITION_ERR_INVALID_INPUT);
     CHECK(c_dma_position_add_exposure(position, NULL, 100., 1050., 1., SIDE_LONG_OPEN) == POSITION_ERR_INVALID_INPUT);
@@ -2375,26 +2371,26 @@ static void test_position(void) {
     // === Pop and clear ===
     CHECK(c_dma_position_pop_algo(position, algo_b->algo_id) == POSITION_OK);
     CHECK(c_dma_position_pop_algo(position, algo_b->algo_id) == POSITION_ERR_NOT_FOUND);
-    CHECK(c_bytemap_ex_len(position->algos) == 2);
-    CHECK(c_bytemap_ex_len(engine->position) == 3);
+    CHECK(c_bytemap_len(position->algos) == 2);
+    CHECK(c_bytemap_len(engine->position) == 3);
 
     CHECK(c_dma_position_clear(position) == POSITION_OK);
-    CHECK(c_bytemap_ex_len(position->algos) == 0);
-    CHECK(c_bytemap_ex_len(position->working_algos) == 0);
-    CHECK(c_bytemap_ex_len(position->tickers) == 0);
-    CHECK(c_bytemap_ex_len(engine->position) == 1);  // Only the other position's record remains.
+    CHECK(c_bytemap_len(position->algos) == 0);
+    CHECK(c_bytemap_len(position->working_algos) == 0);
+    CHECK(c_bytemap_len(position->tickers) == 0);
+    CHECK(c_bytemap_len(engine->position) == 1);  // Only the other position's record remains.
     CHECK(position->callbacks != NULL);              // Clear keeps the callbacks.
 
     c_dma_position_free(position);
-    CHECK(c_bytemap_ex_len(engine->position) == 1);
-    CHECK(c_bytemap_ex_len(access->positions) == 1);
+    CHECK(c_bytemap_len(engine->position) == 1);
+    CHECK(c_bytemap_len(access->positions) == 1);
 
     c_dma_position_free(other);
-    CHECK(c_bytemap_ex_len(engine->position) == 0);
-    CHECK(c_bytemap_ex_len(access->positions) == 0);
+    CHECK(c_bytemap_len(engine->position) == 0);
+    CHECK(c_bytemap_len(access->positions) == 0);
 
     // The engine owns the algo records and releases them with the engine.
-    CHECK(c_bytemap_ex_len(engine->algo) == 4);
+    CHECK(c_bytemap_len(engine->algo) == 4);
     c_dma_free(access);
 }
 
@@ -2417,13 +2413,13 @@ static void test_position_partial_fill_flow(void) {
     mds mds_state;
     memset(&mds_state, 0, sizeof(mds_state));
     mds_state.ts.unix_ts     = 1.;
-    mds_state.subscriptions  = c_bytemap_ex_new(8, sizeof(mds_subscription), g_allocator);
+    mds_state.subscriptions  = c_bytemap_new(8, sizeof(mds_subscription), g_allocator);
     CHECK(mds_state.subscriptions != NULL);
 
     mds_subscription subscription;
     memset(&subscription, 0, sizeof(subscription));
     subscription.last_price = 10.;
-    CHECK(c_bytemap_ex_set(mds_state.subscriptions, "AAPL", 4, (const char*) &subscription, sizeof(subscription), 0, NULL) == BYTEMAP_OK);
+    CHECK(c_bytemap_set(mds_state.subscriptions, "AAPL", 4, (const char*) &subscription, sizeof(subscription), 0, NULL) == BYTEMAP_OK);
 
     access->MDS         = &mds_state;
 
@@ -2446,10 +2442,8 @@ static void test_position_partial_fill_flow(void) {
     md_trade_instruction* order = c_dma_algo_engine_new_order(engine, algo, 10., 1000.);
     CHECK(order != NULL);
 
-    char* order_stored = NULL;
-    CHECK(c_bytemap_ex_get_ptr(engine->orders, (const char*) &order->order_id, sizeof(long_md_id), &order_stored, NULL) == BYTEMAP_OK);
-
-    dma_order_ctx* order_ctx = *(dma_order_ctx**) order_stored;
+    dma_order_ctx* order_ctx = NULL;
+    CHECK(c_bytemap_get(engine->orders, (const char*) &order->order_id, sizeof(long_md_id), (char*) &order_ctx, NULL) == BYTEMAP_OK);
 
     // The order leaves IDLE through the sent entry; the fills accept it.
     order->order_state = STATE_SENT;
@@ -2574,10 +2568,8 @@ static void test_position_partial_fill_flow(void) {
     md_trade_instruction* late_order = c_dma_algo_engine_new_order(engine, algo, 10., 500.);
     CHECK(late_order != NULL);
 
-    order_stored = NULL;
-    CHECK(c_bytemap_ex_get_ptr(engine->orders, (const char*) &late_order->order_id, sizeof(long_md_id), &order_stored, NULL) == BYTEMAP_OK);
-
-    dma_order_ctx* late_ctx = *(dma_order_ctx**) order_stored;
+    dma_order_ctx* late_ctx = NULL;
+    CHECK(c_bytemap_get(engine->orders, (const char*) &late_order->order_id, sizeof(long_md_id), (char*) &late_ctx, NULL) == BYTEMAP_OK);
 
     // The order leaves IDLE through the sent entry; the fills accept it.
     late_order->order_state = STATE_SENT;
@@ -2656,7 +2648,7 @@ static void test_position_partial_fill_flow(void) {
     CHECK(c_dma_position_pnl(position, "AAPL") == 0.);
 
     c_dma_free(access);
-    c_bytemap_ex_free(mds_state.subscriptions);
+    c_bytemap_free(mds_state.subscriptions);
 }
 
 // ========== Access In-Place Application ==========
@@ -2755,7 +2747,7 @@ static void test_access_inplace_updates(void) {
     CHECK(algo->working_volume == 10.);
     CHECK((refused_ctx->flags & DMA_ORDER_REJECTED) != 0);
     CHECK(c_dma_algo_get_working_order(algo, &refused->order_id) == NULL);
-    CHECK(c_bytemap_ex_len(engine->working_orders_by_id) == 1);
+    CHECK(c_bytemap_len(engine->working_orders_by_id) == 1);
     CHECK(algo_ctx.rejected_hits == 1);
     CHECK(position_ctx.rejected_hits == 1);
     CHECK(c_dma_position_get_working(position, "AAPL", &working_long, &working_short) == POSITION_OK);
@@ -2783,7 +2775,7 @@ static void test_access_inplace_updates(void) {
     CHECK(position_ctx.canceled_hits == 1);
     CHECK(c_dma_position_get_working(position, "AAPL", &working_long, &working_short) == POSITION_OK);
     CHECK(working_long == 0.);
-    CHECK(c_bytemap_ex_len(engine->working_orders_by_id) == 0);
+    CHECK(c_bytemap_len(engine->working_orders_by_id) == 0);
 
     c_dma_free(access);
 }
@@ -2844,7 +2836,7 @@ static void test_algo_inplace_entries(void) {
     CHECK(algo->working_volume == 10.);
     CHECK(pending_ctx->flags == DMA_ORDER_LISTED);
     CHECK(c_dma_algo_get_working_order(algo, &pending->order_id) == pending);
-    CHECK(c_bytemap_ex_len(position->working_algos) == 1);
+    CHECK(c_bytemap_len(position->working_algos) == 1);
     CHECK(c_dma_position_get_working(position, "AAPL", &working_long, &working_short) == POSITION_OK);
     CHECK(working_long == 10.);
 
@@ -2873,7 +2865,7 @@ static void test_algo_inplace_entries(void) {
     CHECK(c_dma_algo_engine_on_order_launched_inplace(engine, launched_ctx) == DMA_ALGO_OK);
     CHECK(algo->working_volume == 10.);
     CHECK(c_dma_algo_get_working_order(algo, &launched->order_id) == launched);
-    CHECK(c_bytemap_ex_len(position->working_algos) == 1);
+    CHECK(c_bytemap_len(position->working_algos) == 1);
     CHECK(c_dma_position_get_working(position, "AAPL", &working_long, &working_short) == POSITION_OK);
     CHECK(working_long == 10.);
 
@@ -3167,7 +3159,7 @@ static void test_algo_status_working_set(void) {
     dma_algo* first = c_dma_new_algo(access, registration->reg_id, "AAPL", SIDE_LONG_OPEN, 10., NULL, g_allocator);
     CHECK(first != NULL);
     CHECK(first->status == DMA_ALGO_STATUS_IDLE);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 1);
+    CHECK(c_bytemap_len(engine->working_algo) == 1);
 
     first->callbacks.on_md     = test_algo_on_md;
     first->callbacks.user_data = &counters;
@@ -3177,36 +3169,36 @@ static void test_algo_status_working_set(void) {
 
     // PREPARING and READY stay in the working set.
     CHECK(c_dma_algo_set_status(first, DMA_ALGO_STATUS_PREPARING) == DMA_ALGO_OK);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 1);
+    CHECK(c_bytemap_len(engine->working_algo) == 1);
 
     c_dma_algo_engine_on_md(engine, &observation);
     CHECK(counters.md_hits == 2);
 
     CHECK(c_dma_algo_set_status(first, DMA_ALGO_STATUS_READY) == DMA_ALGO_OK);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 1);
+    CHECK(c_bytemap_len(engine->working_algo) == 1);
 
     // DONE leaves the working set and gets no market data. The previous state
     // was READY, not WORKING, so no finish time is stamped.
     mds_state.ts.unix_ts = 1720000000.;
     CHECK(c_dma_algo_set_status(first, DMA_ALGO_STATUS_DONE) == DMA_ALGO_OK);
     CHECK(first->ts_finished.unix_ts == 0.);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 0);
+    CHECK(c_bytemap_len(engine->working_algo) == 0);
 
     c_dma_algo_engine_on_md(engine, &observation);
     CHECK(counters.md_hits == 2);
 
     // Completion from WORKING stamps the finish time.
     CHECK(c_dma_algo_set_status(first, DMA_ALGO_STATUS_WORKING) == DMA_ALGO_OK);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 1);
+    CHECK(c_bytemap_len(engine->working_algo) == 1);
 
     mds_state.ts.unix_ts = 1725000000.;
     CHECK(c_dma_algo_set_status(first, DMA_ALGO_STATUS_DONE) == DMA_ALGO_OK);
     CHECK(first->ts_finished.unix_ts == 1725000000.);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 0);
+    CHECK(c_bytemap_len(engine->working_algo) == 0);
 
     // A transition from a terminal status back into the set re-links.
     CHECK(c_dma_algo_set_status(first, DMA_ALGO_STATUS_READY) == DMA_ALGO_OK);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 1);
+    CHECK(c_bytemap_len(engine->working_algo) == 1);
 
     c_dma_algo_engine_on_md(engine, &observation);
     CHECK(counters.md_hits == 3);
@@ -3214,7 +3206,7 @@ static void test_algo_status_working_set(void) {
     // A second algo of the same ticker shares the list; one observation reaches each once.
     dma_algo* second = c_dma_new_algo(access, registration->reg_id, "AAPL", SIDE_SHORT_OPEN, 5., NULL, g_allocator);
     CHECK(second != NULL);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 1);
+    CHECK(c_bytemap_len(engine->working_algo) == 1);
 
     second->callbacks.on_md     = test_algo_on_md;
     second->callbacks.user_data = &counters;
@@ -3224,7 +3216,7 @@ static void test_algo_status_working_set(void) {
 
     // Unlinking the non-head algo keeps the head in place.
     CHECK(c_dma_algo_set_status(first, DMA_ALGO_STATUS_CLOSED) == DMA_ALGO_OK);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 1);
+    CHECK(c_bytemap_len(engine->working_algo) == 1);
 
     c_dma_algo_engine_on_md(engine, &observation);
     CHECK(counters.md_hits == 6);
@@ -3237,20 +3229,20 @@ static void test_algo_status_working_set(void) {
     CHECK(third->ts_finished.unix_ts == 0.);  // IDLE -> CLOSED never worked.
 
     c_dma_algo_free(third);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 1);
+    CHECK(c_bytemap_len(engine->working_algo) == 1);
 
     c_dma_algo_engine_on_md(engine, &observation);
     CHECK(counters.md_hits == 7);
 
     // STOPPING and REJECTED are states of working: the seat is kept.
     CHECK(c_dma_algo_set_status(second, DMA_ALGO_STATUS_STOPPING) == DMA_ALGO_OK);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 1);
+    CHECK(c_bytemap_len(engine->working_algo) == 1);
 
     c_dma_algo_engine_on_md(engine, &observation);
     CHECK(counters.md_hits == 8);
 
     CHECK(c_dma_algo_set_status(second, DMA_ALGO_STATUS_REJECTED) == DMA_ALGO_OK);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 1);
+    CHECK(c_bytemap_len(engine->working_algo) == 1);
 
     c_dma_algo_engine_on_md(engine, &observation);
     CHECK(counters.md_hits == 9);
@@ -3259,14 +3251,14 @@ static void test_algo_status_working_set(void) {
     mds_state.ts.unix_ts = 1730000000.;
     CHECK(c_dma_algo_set_status(second, DMA_ALGO_STATUS_WORKING) == DMA_ALGO_OK);
     CHECK(second->ts_started.unix_ts == 1730000000.);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 1);
+    CHECK(c_bytemap_len(engine->working_algo) == 1);
 
     c_dma_algo_engine_on_md(engine, &observation);
     CHECK(counters.md_hits == 10);
 
     // ERROR releases the seat and parks the record for intervention.
     CHECK(c_dma_algo_set_status(second, DMA_ALGO_STATUS_ERROR) == DMA_ALGO_OK);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 0);
+    CHECK(c_bytemap_len(engine->working_algo) == 0);
     CHECK(engine->error_algo == second);
 
     c_dma_free(access);
@@ -3291,17 +3283,17 @@ static void test_algo_unlink_guard(void) {
 
     dma_algo* algo = c_dma_new_algo(access, registration->reg_id, "MSFT", SIDE_LONG_OPEN, 10., NULL, g_allocator);
     CHECK(algo != NULL);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 1);
+    CHECK(c_bytemap_len(engine->working_algo) == 1);
 
     md_trade_instruction* order = c_dma_algo_engine_new_order(engine, algo, 10., 10.);
     CHECK(order != NULL);
-    CHECK(c_bytemap_ex_len(algo->working_orders) == 1);
+    CHECK(c_bytemap_len(algo->working_orders) == 1);
 
     // A status outside the working set is recorded, but the record keeps its
     // seat while the order is live.
     CHECK(c_dma_algo_set_status(algo, DMA_ALGO_STATUS_CLOSED) == DMA_ALGO_ERR_WORKING_ORDERS);
     CHECK(algo->status == DMA_ALGO_STATUS_CLOSED);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 1);
+    CHECK(c_bytemap_len(engine->working_algo) == 1);
 
     // Move the order out of IDLE so the cancel transition is legal.
     CHECK(c_dma_launch_order_unchecked(access, order) == DMA_OK);
@@ -3311,13 +3303,13 @@ static void test_algo_unlink_guard(void) {
     md_trade_instruction canceled = *order;
     canceled.order_state = STATE_CANCELED;
     CHECK(c_dma_algo_engine_on_order(engine, &canceled) == DMA_ALGO_OK);
-    CHECK(c_bytemap_ex_len(algo->working_orders) == 0);
+    CHECK(c_bytemap_len(algo->working_orders) == 0);
     CHECK(c_dma_algo_set_status(algo, DMA_ALGO_STATUS_CLOSED) == DMA_ALGO_OK);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 0);
+    CHECK(c_bytemap_len(engine->working_algo) == 0);
 
     // Re-entering the working set takes the seat again, exactly once.
     CHECK(c_dma_algo_set_status(algo, DMA_ALGO_STATUS_READY) == DMA_ALGO_OK);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 1);
+    CHECK(c_bytemap_len(engine->working_algo) == 1);
 
     c_dma_free(access);
 }
@@ -3382,16 +3374,14 @@ static void test_dma_teardown(void) {
 
     dma_algo* algo = c_dma_new_algo(access, registration->reg_id, "AAPL", SIDE_LONG_OPEN, 10., NULL, g_allocator);
     CHECK(algo != NULL);
-    CHECK(c_bytemap_ex_len(engine->algo) == 1);
+    CHECK(c_bytemap_len(engine->algo) == 1);
 
     md_trade_instruction* order = c_dma_algo_engine_new_order(engine, algo, 10., 10.);
     CHECK(order != NULL);
-    CHECK(c_bytemap_ex_len(engine->orders) == 1);
+    CHECK(c_bytemap_len(engine->orders) == 1);
 
-    char* stored = NULL;
-    CHECK(c_bytemap_ex_get_ptr(engine->orders, (const char*) &order->order_id, sizeof(long_md_id), &stored, NULL) == BYTEMAP_OK);
-
-    dma_order_ctx* order_ctx = *(dma_order_ctx**) stored;
+    dma_order_ctx* order_ctx = NULL;
+    CHECK(c_bytemap_get(engine->orders, (const char*) &order->order_id, sizeof(long_md_id), (char*) &order_ctx, NULL) == BYTEMAP_OK);
 
     // The order leaves IDLE through the sent entry; the fill flow accepts it.
     order->order_state = STATE_SENT;
@@ -3409,7 +3399,7 @@ static void test_dma_teardown(void) {
     fill.notional = 105.;
 
     CHECK(c_dma_algo_engine_on_trade(engine, &fill) == DMA_ALGO_OK);
-    CHECK(c_bytemap_ex_len(order_ctx->reports) == 1);
+    CHECK(c_bytemap_len(order_ctx->reports) == 1);
     CHECK(algo->working_volume == 0.);
 
     md_variant buffered = make_order("AAPL", 1., SIDE_LONG_OPEN);
@@ -3418,24 +3408,24 @@ static void test_dma_teardown(void) {
     dma_position* position = c_dma_position_new(access, engine, "passive", g_allocator);
     CHECK(position != NULL);
     CHECK(c_dma_position_add_algo(position, algo) == POSITION_OK);
-    CHECK(c_bytemap_ex_len(engine->position) == 1);
+    CHECK(c_bytemap_len(engine->position) == 1);
 
     // The sweep frees every algo record, order context and stored report, and
     // drops the hosted position's references before those records go.
     CHECK(c_dma_clear(access) == DMA_OK);
     CHECK(access->requests.size == 0);
-    CHECK(c_bytemap_ex_len(engine->orders) == 0);
-    CHECK(c_bytemap_ex_len(engine->working_orders_by_id) == 0);
-    CHECK(c_bytemap_ex_len(engine->working_orders_by_ticker) == 0);
-    CHECK(c_bytemap_ex_len(engine->algo) == 0);
-    CHECK(c_bytemap_ex_len(engine->working_algo) == 0);
+    CHECK(c_bytemap_len(engine->orders) == 0);
+    CHECK(c_bytemap_len(engine->working_orders_by_id) == 0);
+    CHECK(c_bytemap_len(engine->working_orders_by_ticker) == 0);
+    CHECK(c_bytemap_len(engine->algo) == 0);
+    CHECK(c_bytemap_len(engine->working_algo) == 0);
     CHECK(engine->error_algo == NULL);
-    CHECK(c_bytemap_ex_len(registration->orders) == 0);
-    CHECK(c_bytemap_ex_len(registration->algos) == 0);
-    CHECK(c_bytemap_ex_len(position->algos) == 0);
-    CHECK(c_bytemap_ex_len(position->working_algos) == 0);
-    CHECK(c_bytemap_ex_len(position->tickers) == 0);
-    CHECK(c_bytemap_ex_len(engine->position) == 0);
+    CHECK(c_bytemap_len(registration->orders) == 0);
+    CHECK(c_bytemap_len(registration->algos) == 0);
+    CHECK(c_bytemap_len(position->algos) == 0);
+    CHECK(c_bytemap_len(position->working_algos) == 0);
+    CHECK(c_bytemap_len(position->tickers) == 0);
+    CHECK(c_bytemap_len(engine->position) == 0);
 
     // The registrations and the engine's maps survive the sweep, so the
     // engine builds records again.
@@ -3445,12 +3435,12 @@ static void test_dma_teardown(void) {
 
     dma_algo* rebuilt = c_dma_new_algo(access, registration->reg_id, "AAPL", SIDE_LONG_OPEN, 5., NULL, g_allocator);
     CHECK(rebuilt != NULL);
-    CHECK(c_bytemap_ex_len(engine->algo) == 1);
-    CHECK(c_bytemap_ex_len(registration->algos) == 1);
+    CHECK(c_bytemap_len(engine->algo) == 1);
+    CHECK(c_bytemap_len(registration->algos) == 1);
 
     md_trade_instruction* rebuilt_order = c_dma_algo_engine_new_order(engine, rebuilt, 10., 5.);
     CHECK(rebuilt_order != NULL);
-    CHECK(c_bytemap_ex_len(engine->orders) == 1);
+    CHECK(c_bytemap_len(engine->orders) == 1);
 
     // Dealloc runs the same sweep and releases the access's own subordinates,
     // including the owned engine, leaving the access zeroed.

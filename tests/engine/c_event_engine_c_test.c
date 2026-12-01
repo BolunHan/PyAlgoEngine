@@ -262,7 +262,7 @@ static void test_push_parse_all_dtypes(evt_topic_set* set) {
             bytemap* named = named_rt_map(set, dtypes[i]);
             if (named) {
                 evt_topic* mapped = NULL;
-                CHECK(c_bytemap_get(named, tickers[t], 0, (void**) &mapped) == BYTEMAP_OK);
+                CHECK(c_bytemap_get(named, tickers[t], 0, (char*) (&mapped), NULL) == BYTEMAP_OK);
                 CHECK(mapped == topic);
             }
 
@@ -305,7 +305,7 @@ static void test_push_parse_all_dtypes(evt_topic_set* set) {
 
         // The dedicated ticker map is keyed by the raw ticker.
         evt_topic* mapped = NULL;
-        CHECK(c_bytemap_get(set->rt_tick, long_ticker, 0, (void**) &mapped) == BYTEMAP_OK);
+        CHECK(c_bytemap_get(set->rt_tick, long_ticker, 0, (char*) (&mapped), NULL) == BYTEMAP_OK);
         CHECK(mapped == long_topic);
 
         CHECK(c_topic_set_contains(set, long_topic->key, long_topic->key_len));
@@ -520,7 +520,7 @@ static void test_registry_cache_sync(evt_topic_set* topic_set) {
     // get() of a realtime literal fills the matching ticker cache.
     evt_topic* tick_topic = c_topic_set_get(topic_set, "realtime.SYNC1.TickData", 0);
     CHECK(tick_topic != NULL);
-    CHECK(c_bytemap_get(topic_set->rt_tick, "SYNC1", 0, (void**) &mapped) == BYTEMAP_OK);
+    CHECK(c_bytemap_get(topic_set->rt_tick, "SYNC1", 0, (char*) (&mapped), NULL) == BYTEMAP_OK);
     CHECK(mapped == tick_topic);
 
     md_variant md;
@@ -531,7 +531,7 @@ static void test_registry_cache_sync(evt_topic_set* topic_set) {
 
     evt_topic* trade_topic = c_topic_set_get(topic_set, "realtime.SYNC2.TransactionData", 0);
     CHECK(trade_topic != NULL);
-    CHECK(c_bytemap_get(topic_set->rt_trade, "SYNC2", 0, (void**) &mapped) == BYTEMAP_OK);
+    CHECK(c_bytemap_get(topic_set->rt_trade, "SYNC2", 0, (char*) (&mapped), NULL) == BYTEMAP_OK);
     CHECK(mapped == trade_topic);
     md.meta_info.ticker = "SYNC2";
     md.meta_info.dtype = DTYPE_TRANSACTION;
@@ -539,14 +539,14 @@ static void test_registry_cache_sync(evt_topic_set* topic_set) {
 
     evt_topic* order_topic = c_topic_set_get(topic_set, "realtime.SYNC3.OrderData", 0);
     CHECK(order_topic != NULL);
-    CHECK(c_bytemap_get(topic_set->rt_order, "SYNC3", 0, (void**) &mapped) == BYTEMAP_OK);
+    CHECK(c_bytemap_get(topic_set->rt_order, "SYNC3", 0, (char*) (&mapped), NULL) == BYTEMAP_OK);
     CHECK(mapped == order_topic);
 
     // Registering an evt_topic* directly syncs the same way.
     evt_topic* direct = c_topic_new("realtime.SYNC4.TickData", 0, allocator);
     CHECK(direct != NULL);
     CHECK(c_topic_set_register(topic_set, direct) == direct);
-    CHECK(c_bytemap_get(topic_set->rt_tick, "SYNC4", 0, (void**) &mapped) == BYTEMAP_OK);
+    CHECK(c_bytemap_get(topic_set->rt_tick, "SYNC4", 0, (char*) (&mapped), NULL) == BYTEMAP_OK);
     CHECK(mapped == direct);
 
     // A dtype without a dedicated cache never touches the ticker maps.
@@ -572,7 +572,7 @@ static void test_registry_cache_sync(evt_topic_set* topic_set) {
     evt_topic* dotted = c_md_topic_push(topic_set, &md);
     CHECK(dotted != NULL);
     if (dotted) {
-        CHECK(c_bytemap_get(topic_set->rt_tick, "600010.SH", 0, (void**) &mapped) == BYTEMAP_OK);
+        CHECK(c_bytemap_get(topic_set->rt_tick, "600010.SH", 0, (char*) (&mapped), NULL) == BYTEMAP_OK);
         CHECK(mapped == dotted);
     }
 }

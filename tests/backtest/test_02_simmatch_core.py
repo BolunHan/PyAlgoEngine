@@ -243,7 +243,7 @@ class TestSimMatchCore(unittest.TestCase):
 
         push = function_body(self.header, 'c_smm_working_push')
         self.assertIn('c_smm_entry_new(allocator, order)', push)
-        self.assertIn('c_bytemap_set(ctx->working', push)
+        self.assertIn('c_bytemap_set_ptr(ctx->working', push)
         self.assertIn('entry->older = ctx->newest;', push)
         self.assertIn('ctx->newest = entry;', push)
 
@@ -253,10 +253,10 @@ class TestSimMatchCore(unittest.TestCase):
         self.assertNotIn('entry->older = NULL', remove)
 
         touch = function_body(self.header, 'c_smm_working_touch')
-        self.assertIn('c_bytemap_set(ctx->working', touch)
+        self.assertIn('c_bytemap_set_ptr(ctx->working', touch)
 
         insert = function_body(self.header, 'c_smm_history_insert')
-        self.assertIn('c_bytemap_set(ctx->history', insert)
+        self.assertIn('c_bytemap_set_ptr(ctx->history', insert)
 
         clear = function_body(self.header, 'c_smm_entries_clear')
         self.assertIn('c_smm_entry_dealloc(entry)', clear)
@@ -286,8 +286,8 @@ class TestSimMatchCore(unittest.TestCase):
         self.assertIn('c_bytemap_free(entry->reports)', dealloc)
 
         report_add = function_body(self.header, 'c_smm_entry_report_add')
-        self.assertIn('c_bytemap_ex_new(0u, sizeof(md_trade_report*)', report_add)
-        self.assertIn('c_bytemap_set(entry->reports', report_add)
+        self.assertIn('c_bytemap_new(0u, sizeof(md_trade_report*)', report_add)
+        self.assertIn('c_bytemap_set_ptr(entry->reports', report_add)
 
         self.assertIn("order id -> owned smm_order_entry*", self.header)
 
@@ -310,7 +310,7 @@ class TestSimMatchCore(unittest.TestCase):
         self.assertIn('c_smm_working_touch(ctx, entry);', try_match)
 
         report_add = function_body(self.header, 'c_smm_entry_report_add')
-        self.assertIn('c_bytemap_set(entry->reports', report_add)
+        self.assertIn('c_bytemap_set_ptr(entry->reports', report_add)
 
         bar = function_body(self.header, 'c_smm_check_bar')
         self.assertIn('bar->volume > 0', bar)

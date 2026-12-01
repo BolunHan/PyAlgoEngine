@@ -192,7 +192,7 @@ static const mds_subscription* subscription_at(mds* service, const char* ticker)
     char*  stored = NULL;
     size_t stored_len = 0;
 
-    if (c_bytemap_ex_get_ptr(service->subscriptions, ticker, strlen(ticker), &stored, &stored_len) != BYTEMAP_OK) return NULL;
+    if (c_bytemap_get_ptr(service->subscriptions, ticker, strlen(ticker), &stored, &stored_len) != BYTEMAP_OK) return NULL;
     if (stored_len != sizeof(mds_subscription)) return NULL;
 
     return (const mds_subscription*) stored;
@@ -247,7 +247,7 @@ static void test_manager_base(void) {
     CHECK(&manager.base == (mds_monitor_manager*) &manager);
     CHECK(c_mds_monitor_manager_init(&manager.base, g_allocator) == MDS_OK);
     CHECK(c_mds_monitor_manager_is_enabled(&manager.base));
-    CHECK(c_bytemap_ex_len(manager.base.monitors) == 0);
+    CHECK(c_bytemap_len(manager.base.monitors) == 0);
 
     uintptr_t callback_id = 0;
     CHECK(c_mds_monitor_manager_register_callback(&manager.base, test_manager_on_feed, &manager, &callback_id) == MDS_OK);
@@ -304,10 +304,10 @@ static void test_manager_registry(void) {
 
     mds_monitor* monitor = make_monitor("REG");
     CHECK(c_mds_monitor_manager_register_monitor(manager, monitor) == MDS_OK);
-    CHECK(c_bytemap_ex_len(manager->monitors) == 1);
+    CHECK(c_bytemap_len(manager->monitors) == 1);
     CHECK(c_mds_monitor_manager_get_monitor(manager, monitor->monitor_id) == monitor);
     CHECK(c_mds_monitor_manager_unregister_monitor(manager, monitor) == MDS_OK);
-    CHECK(c_bytemap_ex_len(manager->monitors) == 0);
+    CHECK(c_bytemap_len(manager->monitors) == 0);
     CHECK(c_mds_monitor_manager_get_monitor(manager, monitor->monitor_id) == NULL);
     CHECK(c_mds_monitor_manager_unregister_monitor(manager, monitor) == MDS_ERR_NOT_FOUND);
 
@@ -324,7 +324,7 @@ static void test_service_lifecycle(void) {
     CHECK(service != NULL);
     CHECK(service->subscriptions != NULL);
     CHECK(service->monitors != NULL);
-    CHECK(c_bytemap_ex_len(service->subscriptions) == 0);
+    CHECK(c_bytemap_len(service->subscriptions) == 0);
     CHECK(c_mds_n_monitors(service) == 0);
     CHECK(service->ts.date.year == EX_PROFILE_DEFAULT_DATE_YEAR);
     CHECK(service->ts.ordinal == 0u);
@@ -349,7 +349,7 @@ static void test_subscription_registration(void) {
 
     // The hot path returns the new-subscription status, no out-parameter.
     CHECK(c_mds_on_market_data(service, &first) == MDS_OK_SUBSCRIBED);
-    CHECK(c_bytemap_ex_len(service->subscriptions) == 1);
+    CHECK(c_bytemap_len(service->subscriptions) == 1);
     CHECK(service->ts.unix_ts == 100.0);
     CHECK(service->ts.date.year == 2024);
     CHECK(c_mds_get_market_price(service, "AAA") == 10.5);
@@ -368,7 +368,7 @@ static void test_subscription_registration(void) {
 
     md_variant second = make_transaction("AAA", 11.5, 101.0);
     CHECK(c_mds_on_market_data(service, &second) == MDS_OK);
-    CHECK(c_bytemap_ex_len(service->subscriptions) == 1);
+    CHECK(c_bytemap_len(service->subscriptions) == 1);
     CHECK(service->ts.unix_ts == 101.0);
     CHECK(c_mds_get_market_price(service, "AAA") == 11.5);
     CHECK(subscription_at(service, "AAA")->n_feeds == 2);
@@ -397,7 +397,7 @@ static void test_subscription_registration(void) {
 
     md_variant other = make_transaction("BBB", 20.0, 103.0);
     CHECK(c_mds_on_market_data(service, &other) == MDS_OK_SUBSCRIBED);
-    CHECK(c_bytemap_ex_len(service->subscriptions) == 2);
+    CHECK(c_bytemap_len(service->subscriptions) == 2);
     CHECK(c_mds_get_market_price(service, "BBB") == 20.0);
 
     // The standalone update entry agrees with the inlined hot path.
@@ -420,14 +420,14 @@ static void test_rejections(void) {
     internal_data.meta_info.ticker = "INT";
 
     CHECK(c_mds_on_market_data(service, &internal_data) == MDS_ERR_INTERNAL_DATA);
-    CHECK(c_bytemap_ex_len(service->subscriptions) == 0);
+    CHECK(c_bytemap_len(service->subscriptions) == 0);
 
     md_variant unknown;
     memset(&unknown, 0, sizeof(unknown));
     unknown.meta_info.dtype  = DTYPE_UNKNOWN;
     unknown.meta_info.ticker = "UNKNOWN";
     CHECK(c_mds_on_market_data(service, &unknown) == MDS_ERR_UNKNOWN_DTYPE);
-    CHECK(c_bytemap_ex_len(service->subscriptions) == 0);
+    CHECK(c_bytemap_len(service->subscriptions) == 0);
 
     md_variant no_ticker;
     memset(&no_ticker, 0, sizeof(no_ticker));
@@ -445,7 +445,7 @@ static void test_rejections(void) {
     CHECK(c_mds_on_internal_data(service, (const md_internal*) &internal_data) == MDS_OK);
     CHECK(manager.n_feeds == 1);
     CHECK(strcmp(manager.last_ticker, "INT") == 0);
-    CHECK(c_bytemap_ex_len(service->subscriptions) == 0);
+    CHECK(c_bytemap_len(service->subscriptions) == 0);
 
     c_mds_free(service);
 }
@@ -498,17 +498,17 @@ static void test_clear_and_reuse(void) {
 
     md_variant market_data = make_transaction("REUSE", 5.0, 10.0);
     CHECK(c_mds_on_market_data(service, &market_data) == MDS_OK_SUBSCRIBED);
-    CHECK(c_bytemap_ex_len(service->subscriptions) == 1);
+    CHECK(c_bytemap_len(service->subscriptions) == 1);
 
     CHECK(c_mds_clear(service) == MDS_OK);
-    CHECK(c_bytemap_ex_len(service->subscriptions) == 0);
+    CHECK(c_bytemap_len(service->subscriptions) == 0);
     CHECK(c_mds_n_monitors(service) == 0);
     CHECK(service->ts.date.year == EX_PROFILE_DEFAULT_DATE_YEAR);
     CHECK(service->ts.ordinal == 0u);
     CHECK(isnan(c_mds_get_market_price(service, "REUSE")));
 
     CHECK(c_mds_on_market_data(service, &market_data) == MDS_OK_SUBSCRIBED);
-    CHECK(c_bytemap_ex_len(service->subscriptions) == 1);
+    CHECK(c_bytemap_len(service->subscriptions) == 1);
     CHECK(c_mds_get_market_price(service, "REUSE") == 5.0);
 
     // _dealloc leaves a ZEROED struct; _init turns it back into a live service.
@@ -544,7 +544,7 @@ static void test_subscription_growth(void) {
         CHECK(c_mds_on_market_data(service, &market_data) == MDS_OK_SUBSCRIBED);
     }
 
-    CHECK(c_bytemap_ex_len(service->subscriptions) == n_tickers);
+    CHECK(c_bytemap_len(service->subscriptions) == n_tickers);
 
     for (size_t index = 0; index < n_tickers; index++) {
         snprintf(ticker, sizeof(ticker), "T%zu", index);
