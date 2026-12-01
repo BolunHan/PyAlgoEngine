@@ -468,13 +468,13 @@ static inline int c_smm_entry_report_add(smm_order_entry* entry, md_trade_report
 
     if (!entry->reports) {
         allocator_protocol* allocator = c_ap_protocol_from_ptr((const void*) entry);
-        entry->reports                = c_bytemap_ex_new(0u, sizeof(md_trade_report*), allocator);
+        entry->reports                = c_bytemap_new(0u, sizeof(md_trade_report*), allocator);
         if (!entry->reports) return SMM_ERR_OOM;
     }
 
     char key[SMM_ID_KEY_SIZE];
     c_smm_id_key(&report->trade_id, key);
-    if (c_bytemap_set(entry->reports, key, SMM_ID_KEY_SIZE, (void*) report, NULL) != BYTEMAP_OK) return SMM_ERR_OOM;
+    if (c_bytemap_set_ptr(entry->reports, key, SMM_ID_KEY_SIZE, (void*) report, 0, NULL) != BYTEMAP_OK) return SMM_ERR_OOM;
     return SMM_OK;
 }
 
@@ -509,7 +509,7 @@ static inline smm_order_entry* c_smm_working_find(const smm_match_ctx* ctx, cons
     void* value = NULL;
     char  key[SMM_ID_KEY_SIZE];
     c_smm_id_key(order_id, key);
-    if (c_bytemap_get(ctx->working, key, SMM_ID_KEY_SIZE, &value) != BYTEMAP_OK) return NULL;
+    if (c_bytemap_get(ctx->working, key, SMM_ID_KEY_SIZE, (char*) (&value), NULL) != BYTEMAP_OK) return NULL;
     return (smm_order_entry*) value;
 }
 
@@ -531,7 +531,7 @@ static inline smm_order_entry* c_smm_working_push(smm_match_ctx* ctx, const md_t
 
     char key[SMM_ID_KEY_SIZE];
     c_smm_id_key(&entry->order.order_id, key);
-    if (c_bytemap_set(ctx->working, key, SMM_ID_KEY_SIZE, (void*) entry, NULL) != BYTEMAP_OK) {
+    if (c_bytemap_set_ptr(ctx->working, key, SMM_ID_KEY_SIZE, (void*) entry, 0, NULL) != BYTEMAP_OK) {
         c_smm_entry_dealloc(entry);
         return NULL;
     }
@@ -562,7 +562,7 @@ static inline void c_smm_working_remove(smm_match_ctx* ctx, smm_order_entry* ent
 
     char key[SMM_ID_KEY_SIZE];
     c_smm_id_key(&entry->order.order_id, key);
-    c_bytemap_pop(ctx->working, key, SMM_ID_KEY_SIZE, NULL);
+    c_bytemap_pop(ctx->working, key, SMM_ID_KEY_SIZE, 0, NULL, NULL);
 }
 
 /**
@@ -579,7 +579,7 @@ static inline void c_smm_working_touch(smm_match_ctx* ctx, smm_order_entry* entr
 
     char key[SMM_ID_KEY_SIZE];
     c_smm_id_key(&entry->order.order_id, key);
-    c_bytemap_set(ctx->working, key, SMM_ID_KEY_SIZE, (void*) entry, NULL);
+    c_bytemap_set_ptr(ctx->working, key, SMM_ID_KEY_SIZE, (void*) entry, 0, NULL);
 }
 
 /**
@@ -606,7 +606,7 @@ static inline smm_order_entry* c_smm_history_find(const smm_match_ctx* ctx, cons
     void* value = NULL;
     char  key[SMM_ID_KEY_SIZE];
     c_smm_id_key(order_id, key);
-    if (c_bytemap_get(ctx->history, key, SMM_ID_KEY_SIZE, &value) != BYTEMAP_OK) return NULL;
+    if (c_bytemap_get(ctx->history, key, SMM_ID_KEY_SIZE, (char*) (&value), NULL) != BYTEMAP_OK) return NULL;
     return (smm_order_entry*) value;
 }
 
@@ -621,7 +621,7 @@ static inline int c_smm_history_insert(smm_match_ctx* ctx, smm_order_entry* entr
 
     char key[SMM_ID_KEY_SIZE];
     c_smm_id_key(&entry->order.order_id, key);
-    if (c_bytemap_set(ctx->history, key, SMM_ID_KEY_SIZE, (void*) entry, NULL) != BYTEMAP_OK) return SMM_ERR_OOM;
+    if (c_bytemap_set_ptr(ctx->history, key, SMM_ID_KEY_SIZE, (void*) entry, 0, NULL) != BYTEMAP_OK) return SMM_ERR_OOM;
     return SMM_OK;
 }
 
@@ -733,10 +733,10 @@ static inline int c_smm_match_init(smm_match_ctx* ctx) {
 
     allocator_protocol* allocator = c_ap_protocol_from_ptr((const void*) ctx);
 
-    ctx->working = c_bytemap_new(0u, allocator);
+    ctx->working = c_bytemap_new(0u, sizeof(void*), allocator);
     if (!ctx->working) return SMM_ERR_OOM;
 
-    ctx->history = c_bytemap_new(0u, allocator);
+    ctx->history = c_bytemap_new(0u, sizeof(void*), allocator);
     if (!ctx->history) {
         c_bytemap_free(ctx->working);
         ctx->working = NULL;
