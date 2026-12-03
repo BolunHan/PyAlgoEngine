@@ -39,7 +39,7 @@ TICKER = '600000.SH'
 RISK_TICKER = 'RISK.SH'
 SIDE_LONG = Direction.DIRECTION_LONG | Offset.OFFSET_OPEN
 SIDE_SHORT = Direction.DIRECTION_SHORT | Offset.OFFSET_OPEN
-TS = datetime.datetime(2024, 11, 11, 10, 0).timestamp()
+TS = datetime.datetime(2024, 11, 11, 10, 0, tzinfo=PROFILE_CN.time_zone).timestamp()
 
 
 def setup_profile_rules(risk_profile: RiskProfile, ticker: str = TICKER) -> None:
@@ -584,7 +584,7 @@ class TestRiskProfile(unittest.TestCase):
                 ticker=RISK_TICKER,
                 price=10.5,
                 volume=100,
-                timestamp=datetime.datetime(2024, 11, 11, hour, minute).timestamp(),
+                timestamp=datetime.datetime(2024, 11, 11, hour, minute, tzinfo=PROFILE_CN.time_zone).timestamp(),
                 side=TransactionSide.SIDE_LONG_OPEN,
             ))
 
