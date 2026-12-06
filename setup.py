@@ -578,6 +578,15 @@ if WITH_TESTS:
             sources=['tests/c_state_access_toolkit.pyx'],
             include_dirs=[REPO_ROOT, *cbase.get_include(), *event_engine.get_include()],
             extra_compile_args=[*COMPILE_FLAGS],
+        ),
+        # C-level market-data free toolkit: the raw buffer accessor plus the
+        # owning and variant-only frees, so the md-free contract is testable
+        # without a replay driver.
+        Extension(
+            name="tests.market_data.c_md_free_toolkit",
+            sources=['tests/market_data/c_md_free_toolkit.pyx'],
+            include_dirs=[REPO_ROOT, *cbase.get_include(), *event_engine.get_include()],
+            extra_compile_args=[*COMPILE_FLAGS],
         )
     ])
 
