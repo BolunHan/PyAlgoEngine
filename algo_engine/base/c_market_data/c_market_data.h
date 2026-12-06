@@ -372,6 +372,17 @@ static inline void              c_usleep(unsigned int usec);
 static inline md_variant*       c_md_new(md_data_type dtype, allocator_protocol* allocator);
 
 /**
+ * @brief Release one reference to a market-data variant.
+ *
+ * The creator holds the reference `c_md_new` returns; the last release frees
+ * the variant and every payload block it owns — a full tick's bid/ask books
+ * are allocator children, so no per-book free is needed.
+ *
+ * @param market_data Variant to release; NULL is a no-op.
+ */
+static inline void              c_md_free(md_variant* market_data);
+
+/**
  * @brief Get the representative price from a market_data union.
  *
  * This is a *representative* price, not a traded market price: an order and
@@ -513,27 +524,13 @@ static inline size_t            c_md_serialize(const md_variant* market_data, ch
 static inline const md_variant* c_md_deserialize(const char* src, allocator_protocol* allocator);
 
 /**
- * @brief Free a market-data variant and every payload block it owns.
- *
- * The owning counterpart of `c_md_new`/`c_md_deserialize`: a full tick's
- * bid/ask order books are separate allocator blocks allocated by the
- * deserializer, so a plain `c_ap_free` on the variant leaks them. Call this
- * for every deserialized copy and every C-built variant whose books it owns.
- *
- * A variant whose books are owned elsewhere (e.g. the Python `OrderBook`
- * wrappers around a constructed tick) must detach them first: set
- * `tick_data_full.bid`/`.ask` to NULL and let the owner free them.
- *
- * @param market_data Variant to release; NULL is a no-op.
- */
-static inline void              c_md_free(md_variant* market_data);
-
-/**
  * @brief Create a new order book with specified size and direction.
  * @param book_size Number of levels in the order book.
+ * @param parent Tick data whose variant owns the book, or NULL for a standalone root block.
+ * @param allocator Allocator schematic; NULL derives from the parent.
  * @return Pointer to allocated `md_orderbook`, or NULL on failure.
  */
-static inline md_orderbook*     c_md_orderbook_new(size_t book_size, allocator_protocol* allocator);
+static inline md_orderbook*     c_md_orderbook_new(size_t book_size, const md_tick_data* parent, allocator_protocol* allocator);
 
 /**
  * @brief Free or recycle a previously allocated order book.
@@ -684,6 +681,27 @@ static inline md_variant* c_md_new(md_data_type dtype, allocator_protocol* alloc
     meta->dtype = dtype;
     c_session_dt_init(&meta->dt);
     return (md_variant*) meta;
+}
+
+static inline void c_md_free(md_variant* market_data) {
+    if (!market_data) return;
+
+#if AP_DECREF_AUTOFREE
+    c_ap_decref(market_data);
+#else
+    // Autofree is off: drop the reference here and free the variant with its
+    // owned books when this was the last reference.
+    allocator_protocol* protocol = c_ap_protocol_from_ptr(market_data);
+    int64_t             previous = atomic_fetch_sub_explicit(&protocol->ref_count, 1, memory_order_acq_rel);
+#if AP_ALLOC_VIGILANT > 0
+    if (previous < 1) {
+        fprintf(stderr, "[AP_ALLOC_VIGILANT] ERROR: c_md_free on an over-released md_variant!\n");
+        fflush(stderr);
+        abort();
+    }
+#endif
+    if (previous == 1) c_ap_free_owned(market_data);
+#endif
 }
 
 static inline double c_md_dt_sort_key(const session_datetime_t* dt) {
@@ -1244,9 +1262,9 @@ static inline const md_variant* c_md_deserialize(const char* src, allocator_prot
                     memcpy(&sorted_byte, cursor, sizeof(uint8_t));
                     cursor += sizeof(uint8_t);
 
-                    md_orderbook* ob = c_md_orderbook_new(capacity, allocator);
+                    md_orderbook* ob = c_md_orderbook_new(capacity, (const md_tick_data*) market_data, allocator);
                     if (!ob) {
-                        c_ap_free(market_data);
+                        c_md_free(market_data);
                         return NULL;
                     }
                     ob->size      = size;
@@ -1288,9 +1306,9 @@ static inline const md_variant* c_md_deserialize(const char* src, allocator_prot
                     memcpy(&sorted_byte, cursor, sizeof(uint8_t));
                     cursor += sizeof(uint8_t);
 
-                    md_orderbook* ob = c_md_orderbook_new(capacity, allocator);
+                    md_orderbook* ob = c_md_orderbook_new(capacity, (const md_tick_data*) market_data, allocator);
                     if (!ob) {
-                        c_ap_free(market_data);
+                        c_md_free(market_data);
                         return NULL;
                     }
                     ob->size      = size;
@@ -1335,11 +1353,22 @@ static inline const md_variant* c_md_deserialize(const char* src, allocator_prot
     return market_data;
 }
 
-static inline md_orderbook* c_md_orderbook_new(size_t book_size, allocator_protocol* allocator) {
+static inline md_orderbook* c_md_orderbook_new(size_t book_size, const md_tick_data* parent, allocator_protocol* allocator) {
     size_t size = sizeof(md_orderbook) + book_size * sizeof(md_orderbook_entry);
     if (size == 0) return NULL;
 
-    md_orderbook* orderbook = (md_orderbook*) c_ap_alloc(size, allocator);
+    md_orderbook* orderbook = NULL;
+
+    if (parent) {
+        // A child must be allocated by the allocator owning the parent: when
+        // the caller left the allocator out, derive it from the parent block.
+        if (!allocator) allocator = c_ap_protocol_from_ptr(parent);
+        orderbook = (md_orderbook*) c_ap_alloc_child(size, allocator, parent);
+    }
+    else {
+        orderbook = (md_orderbook*) c_ap_alloc(size, allocator);
+    }
+
     if (!orderbook) return NULL;
     orderbook->capacity = book_size;
     return orderbook;
@@ -1348,21 +1377,6 @@ static inline md_orderbook* c_md_orderbook_new(size_t book_size, allocator_proto
 static inline void c_md_orderbook_free(md_orderbook* orderbook) {
     if (!orderbook) return;
     c_ap_free(orderbook);
-}
-
-static inline void c_md_free(md_variant* market_data) {
-    if (!market_data) return;
-
-    // A full tick's copy owns its bid/ask books: the deserializer allocates
-    // them as separate blocks. Release them before the variant itself.
-    if (market_data->meta_info.dtype == DTYPE_TICK) {
-        md_orderbook* bid = market_data->tick_data_full.bid;
-        md_orderbook* ask = market_data->tick_data_full.ask;
-        if (bid) c_md_orderbook_free(bid);
-        if (ask) c_md_orderbook_free(ask);
-    }
-
-    c_ap_free(market_data);
 }
 
 static inline int c_md_orderbook_sort(md_orderbook* orderbook) {
