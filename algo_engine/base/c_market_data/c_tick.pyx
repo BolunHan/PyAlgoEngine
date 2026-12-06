@@ -7,14 +7,7 @@ from libc.string cimport memcpy
 
 from algo_engine.base.c_allocator_protocol cimport MD_DEFAULT_ALLOCATOR
 
-from cbase.allocator_protocol cimport c_ap_free
-
-from .c_market_data cimport (
-    md_ret_code, md_data_type, md_direction, MD_CFG_BOOK_SIZE,
-    md_orderbook_entry, c_md_orderbook_sort,
-    md_meta, md_tick_data_lite,
-    c_init_buffer, c_md_orderbook_new, c_md_orderbook_free
-)
+from .c_market_data cimport MD_CFG_BOOK_SIZE, c_init_buffer, c_md_free, c_md_orderbook_free, c_md_orderbook_new, c_md_orderbook_sort, md_data_type, md_direction, md_meta, md_orderbook_entry, md_ret_code, md_tick_data, md_tick_data_lite
 from .c_transaction import TransactionDirection, TransactionOffset
 
 
@@ -139,7 +132,7 @@ cdef class OrderBook:
 
         cdef size_t book_size = MD_CFG_BOOK_SIZE
 
-        self.header = c_md_orderbook_new(book_size, MD_DEFAULT_ALLOCATOR)
+        self.header = c_md_orderbook_new(book_size, NULL, MD_DEFAULT_ALLOCATOR)
         if not self.header:
             raise MemoryError('Failed to allocate memory for OrderBook')
 
@@ -268,20 +261,16 @@ cdef class OrderBook:
 
     @staticmethod
     cdef OrderBook c_from_bytes(const char* data):
-        cdef OrderBook instance = OrderBook.__new__(OrderBook)
         cdef const md_orderbook* borrowed = <const md_orderbook*> data
         cdef size_t book_size = borrowed.capacity
         cdef size_t buffer_size = sizeof(md_orderbook) + borrowed.capacity * sizeof(md_orderbook_entry);
 
-        cdef md_orderbook* header = c_md_orderbook_new(book_size, MD_DEFAULT_ALLOCATOR)
+        cdef md_orderbook* header = c_md_orderbook_new(book_size, NULL, MD_DEFAULT_ALLOCATOR)
         if not header:
             raise MemoryError('Failed to allocate memory for OrderBook')
 
         memcpy(<void*> header, <void*> borrowed, buffer_size)
-
-        instance.header = header
-        instance.owner = True
-        return instance
+        return OrderBook.c_from_header(header, True)
 
     # === Python Interfaces ===
 
@@ -461,10 +450,19 @@ cdef class TickData(MarketData):
         header.tick_data_full.weighted_bid_price = weighted_bid_price
         header.tick_data_full.weighted_ask_price = weighted_ask_price
 
-        self.bid = OrderBook.__new__(OrderBook, direction=md_direction.DIRECTION_LONG, is_sorted=False)
-        self.ask = OrderBook.__new__(OrderBook, direction=md_direction.DIRECTION_SHORT, is_sorted=False)
-        header.tick_data_full.bid = self.bid.header
-        header.tick_data_full.ask = self.ask.header
+        cdef md_orderbook* bid_header = c_md_orderbook_new(MD_CFG_BOOK_SIZE, <const md_tick_data*> header, MD_DEFAULT_ALLOCATOR)
+        cdef md_orderbook* ask_header = c_md_orderbook_new(MD_CFG_BOOK_SIZE, <const md_tick_data*> header, MD_DEFAULT_ALLOCATOR)
+        if not bid_header or not ask_header:
+            c_md_free(header)
+            raise MemoryError(f'Failed to allocate memory for <{self.__class__.__name__}>.')
+
+        bid_header.direction = md_direction.DIRECTION_LONG
+        ask_header.direction = md_direction.DIRECTION_SHORT
+
+        self.bid = OrderBook.c_from_header(bid_header, False)
+        self.ask = OrderBook.c_from_header(ask_header, False)
+        header.tick_data_full.bid = bid_header
+        header.tick_data_full.ask = ask_header
 
         self.header = header
         self.data_addr = <uintptr_t> header
@@ -473,28 +471,6 @@ cdef class TickData(MarketData):
         if kwargs:
             self.parse(kwargs)
 
-    def __dealloc__(self):
-        # A DESERIALIZED tick (a buffer accessor's owned copy) carries
-        # borrowed, non-owning OrderBook wrappers: free its books here. A
-        # CONSTRUCTED TickData's wrappers own their books and free them.
-        cdef md_orderbook* bid
-        cdef md_orderbook* ask
-
-        if not self.owner:
-            return
-
-        if self.header:
-            bid = <md_orderbook*> self.header.tick_data_full.bid
-            ask = <md_orderbook*> self.header.tick_data_full.ask
-            if bid and (self.bid is None or not self.bid.owner):
-                c_md_orderbook_free(bid)
-            if ask and (self.ask is None or not self.ask.owner):
-                c_md_orderbook_free(ask)
-            c_ap_free(<void*> self.header)
-            # The base MarketData.__dealloc__ runs after this one through the
-            # dealloc chain; a non-NULL header would free it twice.
-            self.header = NULL
-
     def __repr__(self):
         if not self.header:
             return f"<{self.__class__.__name__}>(Uninitialized)"
@@ -502,18 +478,20 @@ cdef class TickData(MarketData):
 
     def __copy__(self):
         cdef TickData instance = super().__copy__()
-        cdef md_orderbook* bid_header = c_md_orderbook_new(self.header.tick_data_full.bid.capacity, MD_DEFAULT_ALLOCATOR)
-        cdef md_orderbook* ask_header = c_md_orderbook_new(self.header.tick_data_full.ask.capacity, MD_DEFAULT_ALLOCATOR)
+        cdef md_variant* header = <md_variant*> instance.header
+        cdef md_orderbook* bid_header = c_md_orderbook_new(self.header.tick_data_full.bid.capacity, <const md_tick_data*> header, MD_DEFAULT_ALLOCATOR)
+        cdef md_orderbook* ask_header = c_md_orderbook_new(self.header.tick_data_full.ask.capacity, <const md_tick_data*> header, MD_DEFAULT_ALLOCATOR)
+        if not bid_header or not ask_header:
+            raise MemoryError(f'Failed to allocate memory for <{self.__class__.__name__}>.')
 
         memcpy(<void*> bid_header, <void*> self.header.tick_data_full.bid, sizeof(md_orderbook) + self.header.tick_data_full.bid.capacity * sizeof(md_orderbook_entry))
         memcpy(<void*> ask_header, <void*> self.header.tick_data_full.ask, sizeof(md_orderbook) + self.header.tick_data_full.ask.capacity * sizeof(md_orderbook_entry))
 
-        cdef md_variant* header = <md_variant*> instance.header
         header.tick_data_full.bid = bid_header
         header.tick_data_full.ask = ask_header
 
-        instance.bid.header = bid_header
-        instance.ask.header = ask_header
+        instance.bid = OrderBook.c_from_header(bid_header, False)
+        instance.ask = OrderBook.c_from_header(ask_header, False)
         return instance
 
     cpdef void parse(self, dict kwargs):

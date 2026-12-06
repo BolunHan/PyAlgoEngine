@@ -1,4 +1,4 @@
-from collections.abc import Sequence, Iterator
+from collections.abc import Iterator, Sequence
 from math import nan
 from typing import Any, Union
 
@@ -132,6 +132,9 @@ class TickDataLite(MarketData):
 class OrderBook:
     """
     Represents one side (bid or ask) of an order book.
+
+    A standalone book owns its own block. A book obtained from a `TickData`
+    is a view into that tick and is valid only while the tick is alive.
 
     Note: Some exchanges may not provide order count information (n_orders).
     """
@@ -267,6 +270,9 @@ class OrderBook:
 class TickData(MarketData):
     """
     Complete market snapshot with order books (Level-2 data).
+
+    The tick owns its bid/ask order books; the ``bid``/``ask`` views are valid
+    for as long as the tick is alive.
 
     Note: The order book depth is fixed at compile time (default 10 levels).
           Changing this requires recompilation and makes previously saved
