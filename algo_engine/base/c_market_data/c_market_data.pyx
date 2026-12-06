@@ -328,10 +328,6 @@ cdef class MarketData:
             return
 
         if self.header:
-            # The owning free releases the variant and every payload block it
-            # owns (a full tick's bid/ask books). A subclass that owns those
-            # books through its Python wrappers detaches them first and then
-            # calls c_md_free itself, leaving this header NULL for the base.
             c_md_free(<md_variant*> self.header)
 
     def __reduce__(self):
