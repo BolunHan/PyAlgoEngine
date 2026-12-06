@@ -188,9 +188,9 @@ static inline const md_variant* c_md_send_to_shm(md_variant* market_data, alloca
         if (src_tick->bid) {
             size_t        ob_capacity = src_tick->bid->capacity;
             size_t        ob_size     = sizeof(md_orderbook) + (ob_capacity * sizeof(md_orderbook_entry));
-            md_orderbook* ob_shm      = c_md_orderbook_new(ob_capacity, shm_allocator);
+            md_orderbook* ob_shm      = c_md_orderbook_new(ob_capacity, (const md_tick_data*) payload, shm_allocator);
             if (!ob_shm) {
-                c_ap_free(payload);
+                c_md_free(payload);
                 return NULL;
             }
             memcpy((void*) ob_shm, (void*) src_tick->bid, ob_size);
@@ -204,12 +204,9 @@ static inline const md_variant* c_md_send_to_shm(md_variant* market_data, alloca
         if (src_tick->ask) {
             size_t        ob_capacity = src_tick->ask->capacity;
             size_t        ob_size     = sizeof(md_orderbook) + (ob_capacity * sizeof(md_orderbook_entry));
-            md_orderbook* ob_shm      = c_md_orderbook_new(ob_capacity, shm_allocator);
+            md_orderbook* ob_shm      = c_md_orderbook_new(ob_capacity, (const md_tick_data*) payload, shm_allocator);
             if (!ob_shm) {
-                if (dst_tick->bid) {
-                    c_ap_free(dst_tick->bid);
-                }
-                c_ap_free(payload);
+                c_md_free(payload);
                 return NULL;
             }
             memcpy((void*) ob_shm, (void*) src_tick->ask, ob_size);
@@ -271,9 +268,9 @@ static inline const md_variant* c_md_copy_to_shm(const md_variant* market_data, 
         if (src_tick->bid) {
             size_t        ob_capacity = src_tick->bid->capacity;
             size_t        ob_size     = sizeof(md_orderbook) + (ob_capacity * sizeof(md_orderbook_entry));
-            md_orderbook* ob_shm      = c_md_orderbook_new(ob_capacity, shm_allocator);
+            md_orderbook* ob_shm      = c_md_orderbook_new(ob_capacity, (const md_tick_data*) payload, shm_allocator);
             if (!ob_shm) {
-                c_ap_free(payload);
+                c_md_free(payload);
                 return NULL;
             }
             memcpy((void*) ob_shm, (void*) src_tick->bid, ob_size);
@@ -287,12 +284,9 @@ static inline const md_variant* c_md_copy_to_shm(const md_variant* market_data, 
         if (src_tick->ask) {
             size_t        ob_capacity = src_tick->ask->capacity;
             size_t        ob_size     = sizeof(md_orderbook) + (ob_capacity * sizeof(md_orderbook_entry));
-            md_orderbook* ob_shm      = c_md_orderbook_new(ob_capacity, shm_allocator);
+            md_orderbook* ob_shm      = c_md_orderbook_new(ob_capacity, (const md_tick_data*) payload, shm_allocator);
             if (!ob_shm) {
-                if (dst_tick->bid) {
-                    c_ap_free(dst_tick->bid);
-                }
-                c_ap_free(payload);
+                c_md_free(payload);
                 return NULL;
             }
             memcpy((void*) ob_shm, (void*) src_tick->ask, ob_size);
