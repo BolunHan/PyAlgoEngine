@@ -303,6 +303,7 @@ cdef extern from "algo_engine/base/c_market_data/c_market_data.h":
 
     void c_usleep(unsigned int usec) noexcept nogil
     md_variant* c_md_new(md_data_type dtype, allocator_protocol* allocator) noexcept nogil
+    void c_md_free(md_variant* market_data) noexcept nogil
     double c_md_get_price(const md_variant* market_data) noexcept nogil
     int c_md_get_last_price(const md_variant* market_data, double* out_px) noexcept nogil
     md_offset c_md_side_offset(md_side side) noexcept nogil
@@ -320,8 +321,7 @@ cdef extern from "algo_engine/base/c_market_data/c_market_data.h":
     size_t c_md_serialized_size(const md_variant* market_data)
     size_t c_md_serialize(const md_variant* market_data, char* out)
     const md_variant* c_md_deserialize(const char* src, allocator_protocol* allocator) noexcept nogil
-    void c_md_free(md_variant* market_data) noexcept nogil
-    md_orderbook* c_md_orderbook_new(size_t book_size, allocator_protocol* allocator) noexcept nogil
+    md_orderbook* c_md_orderbook_new(size_t book_size, const md_tick_data* parent, allocator_protocol* allocator) noexcept nogil
     void c_md_orderbook_free(md_orderbook* orderbook) noexcept nogil
     int c_md_orderbook_sort(md_orderbook* orderbook) noexcept nogil
     c_bool c_md_state_working(md_order_state state) noexcept nogil
