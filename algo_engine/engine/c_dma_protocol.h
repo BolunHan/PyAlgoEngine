@@ -135,7 +135,7 @@ static inline void              c_dma_protocol_cancel_order(const md_trade_instr
 static inline void              c_dma_protocol_cleanup(evt_message_payload* payload) {
     if (!payload) return;
 
-    if (payload->args) c_ap_free(payload->args);
+    if (payload->args) c_md_free((md_variant*) payload->args);
 
     payload->args       = NULL;
     payload->topic      = NULL;
@@ -329,13 +329,13 @@ static inline int c_dma_protocol_send_nocopy(dma_protocol_ctx* protocol, md_vari
     if (!protocol || !market_data) return DMA_PROTOCOL_ERR_INVALID_INPUT;
 
     if (_PAYLOAD.args) {
-        c_ap_free(market_data);
+        c_md_free(market_data);
         return DMA_PROTOCOL_ERR_BUSY;
     }
 
     evt_topic* target = c_dma_protocol_callback_topic(protocol, market_data);
     if (!target || !target->is_exact) {
-        c_ap_free(market_data);
+        c_md_free(market_data);
         return DMA_PROTOCOL_ERR_NO_TOPIC;
     }
 
