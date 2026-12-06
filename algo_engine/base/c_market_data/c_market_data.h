@@ -513,6 +513,22 @@ static inline size_t            c_md_serialize(const md_variant* market_data, ch
 static inline const md_variant* c_md_deserialize(const char* src, allocator_protocol* allocator);
 
 /**
+ * @brief Free a market-data variant and every payload block it owns.
+ *
+ * The owning counterpart of `c_md_new`/`c_md_deserialize`: a full tick's
+ * bid/ask order books are separate allocator blocks allocated by the
+ * deserializer, so a plain `c_ap_free` on the variant leaks them. Call this
+ * for every deserialized copy and every C-built variant whose books it owns.
+ *
+ * A variant whose books are owned elsewhere (e.g. the Python `OrderBook`
+ * wrappers around a constructed tick) must detach them first: set
+ * `tick_data_full.bid`/`.ask` to NULL and let the owner free them.
+ *
+ * @param market_data Variant to release; NULL is a no-op.
+ */
+static inline void              c_md_free(md_variant* market_data);
+
+/**
  * @brief Create a new order book with specified size and direction.
  * @param book_size Number of levels in the order book.
  * @return Pointer to allocated `md_orderbook`, or NULL on failure.
@@ -1332,6 +1348,21 @@ static inline md_orderbook* c_md_orderbook_new(size_t book_size, allocator_proto
 static inline void c_md_orderbook_free(md_orderbook* orderbook) {
     if (!orderbook) return;
     c_ap_free(orderbook);
+}
+
+static inline void c_md_free(md_variant* market_data) {
+    if (!market_data) return;
+
+    // A full tick's copy owns its bid/ask books: the deserializer allocates
+    // them as separate blocks. Release them before the variant itself.
+    if (market_data->meta_info.dtype == DTYPE_TICK) {
+        md_orderbook* bid = market_data->tick_data_full.bid;
+        md_orderbook* ask = market_data->tick_data_full.ask;
+        if (bid) c_md_orderbook_free(bid);
+        if (ask) c_md_orderbook_free(ask);
+    }
+
+    c_ap_free(market_data);
 }
 
 static inline int c_md_orderbook_sort(md_orderbook* orderbook) {

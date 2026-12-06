@@ -320,6 +320,7 @@ cdef extern from "algo_engine/base/c_market_data/c_market_data.h":
     size_t c_md_serialized_size(const md_variant* market_data)
     size_t c_md_serialize(const md_variant* market_data, char* out)
     const md_variant* c_md_deserialize(const char* src, allocator_protocol* allocator) noexcept nogil
+    void c_md_free(md_variant* market_data) noexcept nogil
     md_orderbook* c_md_orderbook_new(size_t book_size, allocator_protocol* allocator) noexcept nogil
     void c_md_orderbook_free(md_orderbook* orderbook) noexcept nogil
     int c_md_orderbook_sort(md_orderbook* orderbook) noexcept nogil
