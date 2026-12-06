@@ -10,10 +10,8 @@ from libc.string cimport memset
 cdef extern from "tests/exchange_profile/c_exchange_profile_linkage_shim.h":
     int _pyx_test_resolve_ex_profile(uintptr_t module_handle)
 
-from cbase.allocator_protocol cimport c_ap_free
-
 from algo_engine.base.c_allocator_protocol cimport MD_DEFAULT_ALLOCATOR
-from algo_engine.base.c_market_data.c_market_data cimport c_md_new, md_data_type, md_variant
+from algo_engine.base.c_market_data.c_market_data cimport c_md_free, c_md_new, md_data_type, md_variant
 from algo_engine.exchange_profile.c_exchange_profile cimport (
     SessionDate,
     c_ex_profile_session_date_init,
@@ -161,5 +159,5 @@ cpdef tuple market_data_default_dt():
         market_data.meta_info.dt.unix_ts, market_data.meta_info.dt.ts,
         market_data.meta_info.dt.ordinal,
     )
-    c_ap_free(<void*> market_data)
+    c_md_free(<md_variant*> market_data)
     return out

@@ -1,7 +1,9 @@
 from libc.stdint cimport uint32_t
 from libc.string cimport memset
 
-from algo_engine.base.c_market_data.c_market_data cimport md_trade_instruction, md_trade_report, md_variant
+from cbase.allocator_protocol.c_allocator_protocol cimport allocator_protocol, c_ap_protocol_from_ptr
+
+from algo_engine.base.c_market_data.c_market_data cimport MarketData, md_trade_instruction, md_trade_report, md_variant
 from algo_engine.engine cimport MDS
 from algo_engine.engine.c_balance cimport dma_balance, dma_balance_flag
 from algo_engine.engine.c_dma cimport DirectMarketAccess
@@ -9,6 +11,21 @@ from algo_engine.engine.c_dma cimport DirectMarketAccess
 
 def market_price(bytes ticker):
     return MDS.c_get_market_price(ticker)
+
+
+def md_ref_count(MarketData market_data):
+    cdef allocator_protocol* protocol = c_ap_protocol_from_ptr(<const void*> market_data.header)
+    return protocol.ref_count
+
+
+def md_child_count(MarketData market_data):
+    cdef allocator_protocol* protocol = c_ap_protocol_from_ptr(<const void*> market_data.header)
+    cdef size_t count = 0
+    cdef allocator_protocol* child = protocol.first_child
+    while child:
+        count += 1
+        child = child.next_sibling
+    return count
 
 
 cdef class CythonDMA(DirectMarketAccess):
