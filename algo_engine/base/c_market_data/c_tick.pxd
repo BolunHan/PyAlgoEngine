@@ -10,6 +10,13 @@ cdef class OrderBook:
     cdef bint owner
     cdef size_t iter_index
 
+    @staticmethod
+    cdef inline OrderBook c_from_header(md_orderbook* header, bint owner):
+        cdef OrderBook instance = OrderBook.__new__(OrderBook)
+        instance.header = header
+        instance.owner = owner
+        return instance
+
     cdef void c_sort(self)
 
     cdef double c_loc_volume(self, double p0, double p1)
@@ -44,10 +51,8 @@ cdef inline object tick_from_header(const md_variant* market_data, bint owner):
     cdef TickData instance = TickData.__new__(TickData)
     instance.header = market_data
 
-    instance.bid = OrderBook.__new__(OrderBook)
-    instance.ask = OrderBook.__new__(OrderBook)
-    instance.bid.header = market_data.tick_data_full.bid
-    instance.ask.header = market_data.tick_data_full.ask
+    instance.bid = OrderBook.c_from_header(market_data.tick_data_full.bid, False)
+    instance.ask = OrderBook.c_from_header(market_data.tick_data_full.ask, False)
 
     instance.owner = owner
     return instance
