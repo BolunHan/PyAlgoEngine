@@ -147,7 +147,7 @@ cpdef tuple market_data_default_dt():
     stamped with a timestamp carries a valid date. Returns the same shape as
     session_datetime_init_fields().
     """
-    cdef md_variant* market_data = c_md_new(md_data_type.DTYPE_INTERNAL, MD_DEFAULT_ALLOCATOR)
+    cdef md_variant* market_data = c_md_new(md_data_type.DTYPE_INTERNAL, NULL, 0., NULL, MD_DEFAULT_ALLOCATOR)
     if not market_data:
         raise MemoryError('Failed to allocate market data.')
     cdef tuple out = (

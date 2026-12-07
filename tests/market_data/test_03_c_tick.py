@@ -388,14 +388,14 @@ class TestTickData(unittest.TestCase):
 
         # CRITICAL: Validate dtype BEFORE serialization
         # - lite_view: inherited from parent TickData structure (DTYPE_TICK)
-        # - lite_copy: explicitly set to DTYPE_TICK_LITE via c_init_buffer()
+        # - lite_copy: explicitly set to DTYPE_TICK_LITE via c_md_new()
         self.assertNotEqual(lite_view.dtype, lite_copy.dtype,
                            "CRITICAL: View and copy MUST have different dtype fields AT CREATION TIME. "
                            "View inherits parent TickData dtype, copy explicitly uses DTYPE_TICK_LITE")
 
         # Verify lite_copy has correct dtype for TickDataLite
         self.assertEqual(lite_copy.dtype, DataType.DTYPE_TICK_LITE,
-                        "Copy must have dtype=DTYPE_TICK_LITE from c_init_buffer()")
+                        "Copy must have dtype=DTYPE_TICK_LITE from c_md_new()")
 
         # Verify lite_view has different dtype from copy (inherited from parent TickData)
         self.assertEqual(lite_view.dtype, DataType.DTYPE_TICK,
