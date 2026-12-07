@@ -12,6 +12,7 @@ dist/
 
 # Cython-generated C files
 algo_engine/**/c_*.c
+algo_engine/config_view.c
 !algo_engine/exchange_profile/c_ex_profile_base.c
 !algo_engine/exchange_profile/c_ex_profile_cn.c
 
