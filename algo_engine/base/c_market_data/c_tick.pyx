@@ -6,8 +6,9 @@ from libc.stdlib cimport calloc, free
 from libc.string cimport memcpy
 
 from algo_engine.base.c_allocator_protocol cimport MD_DEFAULT_ALLOCATOR
+from algo_engine.base.c_intern_string cimport C_INTRA_POOL as HEAP_POOL, C_POOL as SHM_POOL
 
-from .c_market_data cimport MD_CFG_BOOK_SIZE, c_init_buffer, c_md_free, c_md_orderbook_free, c_md_orderbook_new, c_md_orderbook_sort, md_data_type, md_direction, md_meta, md_orderbook_entry, md_ret_code, md_tick_data, md_tick_data_lite
+from .c_market_data cimport MD_CFG_BOOK_SIZE, c_md_new, c_md_orderbook_free, c_md_orderbook_new, c_md_orderbook_resize, c_md_orderbook_sort, md_data_type, md_direction, md_meta, md_orderbook_entry, md_ret_code, md_tick_data, md_tick_data_lite
 from .c_transaction import TransactionDirection, TransactionOffset
 
 
@@ -29,11 +30,15 @@ cdef class TickDataLite(MarketData):
             uint64_t total_trade_count=0,
             **kwargs
     ):
-        cdef md_variant* header = c_init_buffer(
+        cdef md_variant* header = c_md_new(
             md_data_type.DTYPE_TICK_LITE,
             PyUnicode_AsUTF8(ticker),
-            timestamp
+            timestamp,
+            SHM_POOL if MD_DEFAULT_ALLOCATOR.with_shm else HEAP_POOL,
+            MD_DEFAULT_ALLOCATOR
         )
+        if not header:
+            raise MemoryError(f'Failed to allocate memory for <{self.__class__.__name__}>.')
 
         # Set other fields
         header.tick_data_lite.last_price = last_price
@@ -428,11 +433,15 @@ cdef class TickData(MarketData):
             double weighted_ask_price=NAN,
             **kwargs
     ):
-        cdef md_variant* header = c_init_buffer(
+        cdef md_variant* header = c_md_new(
             md_data_type.DTYPE_TICK,
             PyUnicode_AsUTF8(ticker),
-            timestamp
+            timestamp,
+            SHM_POOL if MD_DEFAULT_ALLOCATOR.with_shm else HEAP_POOL,
+            MD_DEFAULT_ALLOCATOR
         )
+        if not header:
+            raise MemoryError(f'Failed to allocate memory for <{self.__class__.__name__}>.')
 
         # Set TickDataLite fields
         header.tick_data_full.lite.last_price = last_price
@@ -450,19 +459,8 @@ cdef class TickData(MarketData):
         header.tick_data_full.weighted_bid_price = weighted_bid_price
         header.tick_data_full.weighted_ask_price = weighted_ask_price
 
-        cdef md_orderbook* bid_header = c_md_orderbook_new(MD_CFG_BOOK_SIZE, <const md_tick_data*> header, MD_DEFAULT_ALLOCATOR)
-        cdef md_orderbook* ask_header = c_md_orderbook_new(MD_CFG_BOOK_SIZE, <const md_tick_data*> header, MD_DEFAULT_ALLOCATOR)
-        if not bid_header or not ask_header:
-            c_md_free(header)
-            raise MemoryError(f'Failed to allocate memory for <{self.__class__.__name__}>.')
-
-        bid_header.direction = md_direction.DIRECTION_LONG
-        ask_header.direction = md_direction.DIRECTION_SHORT
-
-        self.bid = OrderBook.c_from_header(bid_header, False)
-        self.ask = OrderBook.c_from_header(ask_header, False)
-        header.tick_data_full.bid = bid_header
-        header.tick_data_full.ask = ask_header
+        self.bid = OrderBook.c_from_header(header.tick_data_full.bid, False)
+        self.ask = OrderBook.c_from_header(header.tick_data_full.ask, False)
 
         self.header = header
         self.data_addr = <uintptr_t> header
@@ -479,19 +477,32 @@ cdef class TickData(MarketData):
     def __copy__(self):
         cdef TickData instance = super().__copy__()
         cdef md_variant* header = <md_variant*> instance.header
-        cdef md_orderbook* bid_header = c_md_orderbook_new(self.header.tick_data_full.bid.capacity, <const md_tick_data*> header, MD_DEFAULT_ALLOCATOR)
-        cdef md_orderbook* ask_header = c_md_orderbook_new(self.header.tick_data_full.ask.capacity, <const md_tick_data*> header, MD_DEFAULT_ALLOCATOR)
-        if not bid_header or not ask_header:
-            raise MemoryError(f'Failed to allocate memory for <{self.__class__.__name__}>.')
+        cdef md_orderbook* src_bid = self.header.tick_data_full.bid
+        cdef md_orderbook* src_ask = self.header.tick_data_full.ask
+        cdef md_orderbook* bid_header
+        cdef md_orderbook* ask_header
 
-        memcpy(<void*> bid_header, <void*> self.header.tick_data_full.bid, sizeof(md_orderbook) + self.header.tick_data_full.bid.capacity * sizeof(md_orderbook_entry))
-        memcpy(<void*> ask_header, <void*> self.header.tick_data_full.ask, sizeof(md_orderbook) + self.header.tick_data_full.ask.capacity * sizeof(md_orderbook_entry))
+        # The copy is born owning its books; fill them from the source.
+        if src_bid:
+            bid_header = c_md_orderbook_resize(&header.tick_data_full.bid, src_bid.capacity, <const md_tick_data*> header, MD_DEFAULT_ALLOCATOR)
+            if not bid_header:
+                raise MemoryError(f'Failed to allocate memory for <{self.__class__.__name__}>.')
+            memcpy(<void*> bid_header, <void*> src_bid, sizeof(md_orderbook) + src_bid.capacity * sizeof(md_orderbook_entry))
+        else:
+            c_md_orderbook_free(header.tick_data_full.bid)
+            header.tick_data_full.bid = NULL
 
-        header.tick_data_full.bid = bid_header
-        header.tick_data_full.ask = ask_header
+        if src_ask:
+            ask_header = c_md_orderbook_resize(&header.tick_data_full.ask, src_ask.capacity, <const md_tick_data*> header, MD_DEFAULT_ALLOCATOR)
+            if not ask_header:
+                raise MemoryError(f'Failed to allocate memory for <{self.__class__.__name__}>.')
+            memcpy(<void*> ask_header, <void*> src_ask, sizeof(md_orderbook) + src_ask.capacity * sizeof(md_orderbook_entry))
+        else:
+            c_md_orderbook_free(header.tick_data_full.ask)
+            header.tick_data_full.ask = NULL
 
-        instance.bid = OrderBook.c_from_header(bid_header, False)
-        instance.ask = OrderBook.c_from_header(ask_header, False)
+        instance.bid = OrderBook.c_from_header(header.tick_data_full.bid, False)
+        instance.ask = OrderBook.c_from_header(header.tick_data_full.ask, False)
         return instance
 
     cpdef void parse(self, dict kwargs):
@@ -570,11 +581,15 @@ cdef class TickData(MarketData):
             instance.header = <const md_variant*> &self.header.tick_data_full.lite
             instance.owner = False
             return instance
-        cdef md_variant* tk_lite = c_init_buffer(
+        cdef md_variant* tk_lite = c_md_new(
             md_data_type.DTYPE_TICK_LITE,
             self.header.meta_info.ticker,
-            self.header.meta_info.dt.unix_ts
+            self.header.meta_info.dt.unix_ts,
+            SHM_POOL if MD_DEFAULT_ALLOCATOR.with_shm else HEAP_POOL,
+            MD_DEFAULT_ALLOCATOR
         )
+        if not tk_lite:
+            raise MemoryError(f'Failed to allocate memory for <{self.__class__.__name__}>.')
         memcpy(
             <char*> tk_lite + sizeof(md_meta),
             <char*> &self.header.tick_data_full.lite + sizeof(md_meta),
