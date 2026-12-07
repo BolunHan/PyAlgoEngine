@@ -10,6 +10,7 @@
 #include <algo_engine/exchange_profile/c_ex_profile_base.h>
 #include <cbase/allocator_protocol/c_allocator_protocol.h>
 #include <cbase/int128.h>
+#include <cbase/intern_string/c_intern_string.h>
 
 #if defined(_WIN32) || defined(_WIN64)
 #include <windows.h>
@@ -366,10 +367,21 @@ static inline void              c_usleep(unsigned int usec);
 
 /**
  * @brief Allocate a new market_data buffer of the specified dtype.
+ *
+ * The ticker is interned into `istr_pool`, so the pool owns the string's
+ * storage. A non-zero timestamp is converted into the session datetime and
+ * marked NORMAL; zero leaves the initialized, unstamped datetime. A full tick
+ * is born owning a bid and an ask order book of `BOOK_SIZE` levels — children
+ * of the variant, so the books are always present and need no separate free.
+ *
  * @param dtype Concrete data type to allocate.
+ * @param ticker Ticker to intern, or NULL to leave the meta ticker unset.
+ * @param timestamp Unix timestamp for meta_info.dt; 0 leaves it unstamped.
+ * @param istr_pool Intern pool that owns the ticker; required with a ticker.
+ * @param allocator Allocator schematic.
  * @return Pointer to allocated `md_variant`, or NULL on failure.
  */
-static inline md_variant*       c_md_new(md_data_type dtype, allocator_protocol* allocator);
+static inline md_variant*       c_md_new(md_data_type dtype, const char* ticker, double timestamp, istr_map* istr_pool, allocator_protocol* allocator);
 
 /**
  * @brief Release one reference to a market-data variant.
@@ -518,10 +530,17 @@ static inline size_t            c_md_serialize(const md_variant* market_data, ch
 
 /**
  * @brief Deserialize market_data from a contiguous buffer.
+ *
+ * The wire ticker is borrowed from `src`; it is re-interned into `istr_pool`
+ * so the returned variant owns its ticker. A full tick's books are filled
+ * into the books the variant is born with.
+ *
  * @param src Source byte buffer.
+ * @param istr_pool Intern pool that owns the ticker string.
+ * @param allocator Allocator schematic.
  * @return Newly allocated `md_variant*`, or NULL on failure.
  */
-static inline const md_variant* c_md_deserialize(const char* src, allocator_protocol* allocator);
+static inline const md_variant* c_md_deserialize(const char* src, istr_map* istr_pool, allocator_protocol* allocator);
 
 /**
  * @brief Create a new order book with specified size and direction.
@@ -531,6 +550,22 @@ static inline const md_variant* c_md_deserialize(const char* src, allocator_prot
  * @return Pointer to allocated `md_orderbook`, or NULL on failure.
  */
 static inline md_orderbook*     c_md_orderbook_new(size_t book_size, const md_tick_data* parent, allocator_protocol* allocator);
+
+/**
+ * @brief Ensure an order-book slot holds a book of the given capacity.
+ *
+ * A full tick is born owning its books; a path that learns the real capacity
+ * later (deserialization, a copy) reuses the born book when its capacity
+ * matches and swaps in a child of the requested capacity otherwise. The old
+ * book is released in the swap.
+ *
+ * @param slot Destination book slot; NULL reports failure.
+ * @param book_size Required number of levels.
+ * @param parent Tick data whose variant owns the book, or NULL for a standalone root block.
+ * @param allocator Allocator schematic; NULL derives from the parent.
+ * @return The book of the requested capacity, or NULL on failure.
+ */
+static inline md_orderbook*     c_md_orderbook_resize(md_orderbook** slot, size_t book_size, const md_tick_data* parent, allocator_protocol* allocator);
 
 /**
  * @brief Free or recycle a previously allocated order book.
@@ -673,14 +708,54 @@ static inline void c_usleep(unsigned int usec) {
 #endif
 }
 
-static inline md_variant* c_md_new(md_data_type dtype, allocator_protocol* allocator) {
+static inline md_variant* c_md_new(md_data_type dtype, const char* ticker, double timestamp, istr_map* istr_pool, allocator_protocol* allocator) {
+    // A ticker can only be adopted when the pool owning it is known.
+    if (ticker && !istr_pool) return NULL;
+
     size_t size = c_md_get_size(dtype);
     if (size == 0) return NULL;
     md_meta* meta = (md_meta*) c_ap_alloc(size, allocator);
     if (!meta) return NULL;
+
     meta->dtype = dtype;
     c_session_dt_init(&meta->dt);
-    return (md_variant*) meta;
+
+    if (timestamp != 0.) {
+        if (c_ex_profile_session_datetime_from_unix(timestamp, &meta->dt) != 0) {
+            c_ap_free(meta);
+            return NULL;
+        }
+        meta->dt.date.stype = SESSION_TYPE_NORMINAL;
+    }
+
+    if (ticker) {
+        const bool  locked   = allocator && allocator->with_lock;
+        const char* interned = locked ? c_istr_synced(istr_pool, ticker, 0, NULL) : c_istr(istr_pool, ticker, 0, NULL);
+        if (!interned) {
+            c_ap_free(meta);
+            return NULL;
+        }
+        meta->ticker = interned;
+    }
+
+    md_variant* market_data = (md_variant*) meta;
+    if (dtype == DTYPE_TICK) {
+        // A full tick owns its two books from birth: they are children of the
+        // variant, so the variant's release frees them too.
+        md_tick_data* tick = &market_data->tick_data_full;
+        md_orderbook* bid  = c_md_orderbook_new(BOOK_SIZE, (const md_tick_data*) market_data, allocator);
+        md_orderbook* ask  = c_md_orderbook_new(BOOK_SIZE, (const md_tick_data*) market_data, allocator);
+        if (!bid || !ask) {
+            c_md_free(market_data);
+            return NULL;
+        }
+        bid->direction = DIRECTION_LONG;
+        ask->direction = DIRECTION_SHORT;
+        tick->bid      = bid;
+        tick->ask      = ask;
+    }
+
+    return market_data;
 }
 
 static inline void c_md_free(md_variant* market_data) {
@@ -1178,34 +1253,36 @@ static inline size_t c_md_serialize(const md_variant* market_data, char* out) {
     return (size_t) (cursor - out);
 }
 
-static inline const md_variant* c_md_deserialize(const char* src, allocator_protocol* allocator) {
+static inline const md_variant* c_md_deserialize(const char* src, istr_map* istr_pool, allocator_protocol* allocator) {
     if (!src) return NULL;
 
-    const char*  cursor = src;
+    const char* cursor = src;
 
     // Step 1: Read dtype
     md_data_type dtype = (md_data_type) cursor[0];
     cursor += sizeof(uint8_t);
 
-    // Step 2: Allocate md_variant
-    md_variant* market_data = c_md_new(dtype, allocator);
-    if (!market_data) return NULL;
-
-    // Step 3: Deserialize meta_info
-    md_meta* meta = &market_data->meta_info;
-    // dtype already assigned
-    // meta->dtype = dtype;
-    memcpy(&meta->dt, cursor, sizeof(session_datetime_t));
+    // Step 2: Read the wire meta_info
+    session_datetime_t dt;
+    memcpy(&dt, cursor, sizeof(session_datetime_t));
     cursor += sizeof(session_datetime_t);
 
     uint32_t ticker_len = 0;
     memcpy(&ticker_len, cursor, sizeof(uint32_t));
     cursor += sizeof(uint32_t);
 
-    // Use a borrowed ptr for ticker, if it needs to be owned, user should intern or strdup it later.
+    // The wire ticker is borrowed from `src`; adopt it into the pool so the
+    // returned variant owns its ticker.
     const char* ticker = cursor;
-    meta->ticker       = ticker_len > 0 ? ticker : NULL;
     cursor += ticker_len + 1;
+
+    // Step 3: Allocate through the single constructor; it interns the ticker
+    // and gives a full tick its books.
+    md_variant* market_data = c_md_new(dtype, ticker_len > 0 ? ticker : NULL, 0., istr_pool, allocator);
+    if (!market_data) return NULL;
+
+    md_meta* meta = &market_data->meta_info;
+    memcpy(&meta->dt, &dt, sizeof(session_datetime_t));
 
     // Step 4: Deserialize payload
 #define READ_PAYLOAD(member_type, member_name)                                                \
@@ -1262,7 +1339,10 @@ static inline const md_variant* c_md_deserialize(const char* src, allocator_prot
                     memcpy(&sorted_byte, cursor, sizeof(uint8_t));
                     cursor += sizeof(uint8_t);
 
-                    md_orderbook* ob = c_md_orderbook_new(capacity, (const md_tick_data*) market_data, allocator);
+                    // The tick was born with its books: keep the born book when
+                    // the wire book fits it, otherwise swap in a child of the
+                    // serialized capacity.
+                    md_orderbook* ob = c_md_orderbook_resize(&tick->bid, capacity, (const md_tick_data*) market_data, allocator);
                     if (!ob) {
                         c_md_free(market_data);
                         return NULL;
@@ -1282,11 +1362,9 @@ static inline const md_variant* c_md_deserialize(const char* src, allocator_prot
                             ob->size = capacity;  // clamp to capacity
                         }
                     }
-                    tick->bid = ob;
                 }
-                else {
-                    tick->bid = NULL;
-                }
+                // A wire record without a book keeps the empty born book:
+                // a full tick always owns both.
             }
 
             // 4) Read ask order book
@@ -1306,7 +1384,10 @@ static inline const md_variant* c_md_deserialize(const char* src, allocator_prot
                     memcpy(&sorted_byte, cursor, sizeof(uint8_t));
                     cursor += sizeof(uint8_t);
 
-                    md_orderbook* ob = c_md_orderbook_new(capacity, (const md_tick_data*) market_data, allocator);
+                    // The tick was born with its books: keep the born book when
+                    // the wire book fits it, otherwise swap in a child of the
+                    // serialized capacity.
+                    md_orderbook* ob = c_md_orderbook_resize(&tick->ask, capacity, (const md_tick_data*) market_data, allocator);
                     if (!ob) {
                         c_md_free(market_data);
                         return NULL;
@@ -1326,11 +1407,9 @@ static inline const md_variant* c_md_deserialize(const char* src, allocator_prot
                             ob->size = capacity;  // clamp to capacity
                         }
                     }
-                    tick->ask = ob;
                 }
-                else {
-                    tick->ask = NULL;
-                }
+                // A wire record without a book keeps the empty born book:
+                // a full tick always owns both.
             }
             break;
         }
@@ -1371,6 +1450,22 @@ static inline md_orderbook* c_md_orderbook_new(size_t book_size, const md_tick_d
 
     if (!orderbook) return NULL;
     orderbook->capacity = book_size;
+    return orderbook;
+}
+
+static inline md_orderbook* c_md_orderbook_resize(md_orderbook** slot, size_t book_size, const md_tick_data* parent, allocator_protocol* allocator) {
+    if (!slot) return NULL;
+
+    md_orderbook* orderbook = *slot;
+    if (orderbook && orderbook->capacity == book_size) return orderbook;
+
+    if (orderbook) {
+        c_md_orderbook_free(orderbook);
+        *slot = NULL;
+    }
+
+    orderbook = c_md_orderbook_new(book_size, parent, allocator);
+    if (orderbook) *slot = orderbook;
     return orderbook;
 }
 
