@@ -118,6 +118,7 @@ from .c_market_data cimport (
     c_md_serialize,
     c_md_deserialize,
     c_md_orderbook_new,
+    c_md_orderbook_resize,
     c_md_orderbook_free,
     c_md_orderbook_sort,
     c_md_state_working,
@@ -138,8 +139,6 @@ from .c_market_data cimport (
     BookConfigContext,
     MD_CFG_BOOK_SIZE,
 
-    c_init_buffer,
-    c_deserialize_buffer,
     c_set_id,
     c_get_id,
     c_set_long_id,
