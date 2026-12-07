@@ -3,7 +3,6 @@ import enum
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Self
-from warnings import deprecated
 
 from cbase.env import EnvConfigContext
 
@@ -494,66 +493,6 @@ class FilterMode(object):
         """
         ...
 
-
-class ConfigViewer(object):
-    """
-    Viewer for compile-time and runtime configuration constants.
-
-    Provides read-only access to configuration parameters defined at compile time.
-    """
-
-    def __init__(self) -> None:
-        """Initialize the ConfigViewer instance."""
-        ...
-
-    @property
-    def DEBUG(self) -> bool:
-        """[COMPILER DIRECTIVE] Whether the library is compiled in debug mode."""
-        ...
-
-    @property
-    def BOOK_SIZE(self) -> int:
-        """[COMPILER DIRECTIVE] The maximum number of price levels in the order book for OrderBook and TickData."""
-        ...
-
-    @property
-    def ID_SIZE(self) -> int:
-        """[COMPILER DIRECTIVE] The maximum size of OrderData and TransactionData."""
-        ...
-
-    @property
-    def LONG_ID_SIZE(self) -> int:
-        """[COMPILER DIRECTIVE] The maximum size of TradeReport and TradeInstruction (long_md_id supported)."""
-        ...
-
-    @deprecated
-    @property
-    def MAX_WORKERS(self) -> int:
-        """[COMPILER DIRECTIVE] The maximum number of worker threads for concurrent processing. Deprecated, no longer has any effect."""
-        ...
-
-    @property
-    def MD_CFG_LOCKED(self) -> bool:
-        """[RUNTIME CONFIG] Whether the MarketData default allocator configured to run in thread-safe mode. Defaults to False."""
-        ...
-
-    @property
-    def MD_CFG_SHARED(self) -> bool:
-        """[RUNTIME CONFIG] Whether the MarketData default allocator configured to allocate buffer in shared memory. Defaults to True."""
-        ...
-
-    @property
-    def MD_CFG_FREELIST(self) -> bool:
-        """[RUNTIME CONFIG] Whether the MarketData default allocator configured to use freelist when deallocating buffer. Note that MD_CFG_SHARED enforces its own freelist. Defaults to True."""
-        ...
-
-    @property
-    def MD_CFG_BOOK_SIZE(self) -> int:
-        """[RUNTIME CONFIG] The default book size for a standalone OrderBook. TickData books are allocated by the C constructor at the compile-time BOOK_SIZE."""
-        ...
-
-
-CONFIG: ConfigViewer
 
 MD_BOOK5: BookConfigContext
 MD_BOOK10: BookConfigContext

@@ -1,28 +1,12 @@
 import enum
-import uuid
-
-from libc.stdint cimport INT64_MIN, UINT64_MAX, int64_t
-from libc.string cimport memcpy, memset
 
 from cpython.bytes cimport PyBytes_FromStringAndSize
 from cpython.datetime cimport datetime
 from cpython.unicode cimport PyUnicode_AsUTF8AndSize, PyUnicode_FromString
 
-from cbase.allocator_protocol cimport c_ap_free
-from cbase.backports.pylong cimport PyLong_AsInt128, PyLong_AsUInt128, PyLong_FromInt128, PyLong_FromUInt128, _INT128_MIN, _UINT128_MAX
-from cbase.int128 cimport c_read_int128, c_read_uint128, c_write_int128, c_write_uint128, int128_t, uint128_t
-
 from algo_engine.base.c_allocator_protocol cimport MD_DEFAULT_ALLOCATOR
 from algo_engine.base.c_intern_string cimport C_INTRA_POOL as HEAP_POOL, C_POOL as SHM_POOL, c_istr_synced
-from algo_engine.exchange_profile.c_exchange_profile cimport (
-    PROFILE, SessionDate, SessionDateTime, SessionTime,
-    SECONDS_PER_DAY, SECONDS_PER_HOUR, SECONDS_PER_MINUTE,
-    NANOS_PER_SECOND, MICROS_PER_SECOND, UNIX_EPOCH_ORDINAL,
-    EX_PROFILE_ID_SIZE, EX_PROFILE_MIN_YEAR, EX_PROFILE_MAX_YEAR, EX_PROFILE_MAX_ORDINAL,
-)
-from algo_engine.base.c_market_data.c_market_data_buffer cimport (
-    MD_BUF_PTR_DEFAULT_CAP, MD_BUF_DATA_DEFAULT_CAP,
-)
+from algo_engine.exchange_profile.c_exchange_profile cimport PROFILE, SessionDate, SessionDateTime, SessionTime
 
 
 class DataType(enum.IntEnum):
@@ -64,208 +48,6 @@ globals()['MD_BOOK10'] = MD_BOOK10
 globals()['MD_BOOK20'] = MD_BOOK20
 
 
-cdef inline void c_set_id(md_id* id_ptr, object id_value):
-    cdef bytes id_bytes
-    cdef const char* id_chars
-    cdef Py_ssize_t id_len
-    cdef uint128_t _uval
-    cdef int128_t _ival
-    cdef Py_ssize_t _nb
-
-    memset(<void*> id_ptr, 0, sizeof(md_id))
-
-    if id_value is None:
-        # None type
-        id_ptr.id_type = md_id_type.MID_UNKNOWN
-    elif isinstance(id_value, int):
-        if id_value >= 0:
-            if id_value < UINT64_MAX and MID_ALLOW_INT64:
-                # uint64_t type
-                id_ptr.id_type = md_id_type.MID_UINT64
-                (<uint64_t*> id_ptr.data)[0] = <uint64_t> id_value
-                return
-            elif id_value < _UINT128_MAX and MID_ALLOW_INT128:
-                # uint128_t type
-                id_ptr.id_type = md_id_type.MID_UINT128
-                _nb = PyLong_AsUInt128(<PyObject*> id_value, &_uval)
-                if _nb < 0:
-                    raise OverflowError(f'Integer ID {id_value} out of range for uint128_t')
-                c_write_uint128(<void*> id_ptr.data, _uval)
-                return
-            else:
-                raise ValueError(f'Integer ID {id_value} is too large to fit in the ID buffer.')
-        else:
-            if id_value > INT64_MIN and MID_ALLOW_INT64:
-                id_ptr.id_type = md_id_type.MID_INT64
-                (<int64_t*> id_ptr.data)[0] = <int64_t> id_value
-                return
-            elif id_value > _INT128_MIN and MID_ALLOW_INT128:
-                id_ptr.id_type = md_id_type.MID_INT128
-                _nb = PyLong_AsInt128(<PyObject*> id_value, &_ival)
-                if _nb < 0:
-                    raise OverflowError(f'Integer ID {id_value} out of range for int128_t')
-                c_write_int128(<void*> id_ptr.data, _ival)
-                return
-            else:
-                raise ValueError(f'Integer ID {id_value} is too small to fit in the ID buffer.')
-    elif isinstance(id_value, str):
-        # str type
-        id_ptr.id_type = md_id_type.MID_STRING
-        id_chars = PyUnicode_AsUTF8AndSize(id_value, &id_len)
-        if id_len <= ID_SIZE:
-            memcpy(<void*> id_ptr.data, id_chars, id_len)
-            return
-        else:
-            raise ValueError(f'String ID {id_value} is too long to fit in the ID buffer.')
-    elif isinstance(id_value, bytes):
-        # bytes type
-        id_ptr.id_type = md_id_type.MID_BYTE
-        id_chars = <const char*> id_value
-        id_len = len(id_value)
-        if id_len <= ID_SIZE:
-            memcpy(<void*> id_ptr.data, id_chars, id_len)
-            return
-        else:
-            raise ValueError(f'Byte ID {id_value} is too long to fit in the ID buffer.')
-    elif isinstance(id_value, uuid.UUID):
-        # uuid type
-        id_ptr.id_type = md_id_type.MID_UUID
-        id_bytes = id_value.bytes_le
-        if MID_ALLOW_INT128:
-            memcpy(<void*> id_ptr.data, <const char*> id_bytes, 16)
-            return
-        else:
-            raise ValueError(f'UUID ID {id_value} is too long to fit in the ID buffer.')
-    else:
-        raise TypeError(f'Unsupported id type {type(id_value).__name__}.')
-
-
-cdef object c_get_id(const md_id* id_ptr):
-    cdef uint128_t _uv
-    cdef int128_t _iv
-
-    if id_ptr.id_type == md_id_type.MID_UNKNOWN:
-        return None
-    elif id_ptr.id_type == md_id_type.MID_UINT64:
-        return (<uint64_t*> id_ptr.data)[0]
-    elif id_ptr.id_type == md_id_type.MID_INT64:
-        return (<int64_t*> id_ptr.data)[0]
-    elif id_ptr.id_type == md_id_type.MID_UINT128:
-        _uv = c_read_uint128(<const void*> id_ptr.data)
-        return PyLong_FromUInt128(_uv)
-    elif id_ptr.id_type == md_id_type.MID_INT128:
-        _iv = c_read_int128(<const void*> id_ptr.data)
-        return PyLong_FromInt128(_iv)
-    elif id_ptr.id_type == md_id_type.MID_STRING:
-        return PyUnicode_FromString(&id_ptr.data[0])
-    elif id_ptr.id_type == md_id_type.MID_BYTE:
-        return PyBytes_FromStringAndSize(&id_ptr.data[0], ID_SIZE).rstrip(b'\0')
-    elif id_ptr.id_type == md_id_type.MID_UUID:
-        return uuid.UUID(bytes_le=id_ptr.data[:16])
-    raise ValueError(f'Cannot decode the id buffer with type {id_ptr.id_type}.')
-
-
-cdef inline void c_set_long_id(long_md_id* id_ptr, object id_value):
-    cdef bytes id_bytes
-    cdef const char* id_chars
-    cdef Py_ssize_t id_len
-    cdef uint128_t _uval
-    cdef int128_t _ival
-    cdef Py_ssize_t _nb
-
-    memset(<void*> id_ptr, 0, sizeof(long_md_id))
-
-    if id_value is None:
-        # None type
-        id_ptr.id_type = md_id_type.MID_UNKNOWN
-    elif isinstance(id_value, int):
-        if id_value >= 0:
-            if id_value < UINT64_MAX and MID_ALLOW_INT64:
-                # uint64_t type
-                id_ptr.id_type = md_id_type.MID_UINT64
-                (<uint64_t*> id_ptr.data)[0] = <uint64_t> id_value
-                return
-            elif id_value < _UINT128_MAX and MID_ALLOW_INT128:
-                # uint128_t type
-                id_ptr.id_type = md_id_type.MID_UINT128
-                _nb = PyLong_AsUInt128(<PyObject*> id_value, &_uval)
-                if _nb < 0:
-                    raise OverflowError(f'Integer ID {id_value} out of range for uint128_t')
-                c_write_uint128(<void*> id_ptr.data, _uval)
-                return
-            else:
-                raise ValueError(f'Integer ID {id_value} is too large to fit in the ID buffer.')
-        else:
-            if id_value > INT64_MIN and MID_ALLOW_INT64:
-                id_ptr.id_type = md_id_type.MID_INT64
-                (<int64_t*> id_ptr.data)[0] = <int64_t> id_value
-                return
-            elif id_value > _INT128_MIN and MID_ALLOW_INT128:
-                id_ptr.id_type = md_id_type.MID_INT128
-                _nb = PyLong_AsInt128(<PyObject*> id_value, &_ival)
-                if _nb < 0:
-                    raise OverflowError(f'Integer ID {id_value} out of range for int128_t')
-                c_write_int128(<void*> id_ptr.data, _ival)
-                return
-            else:
-                raise ValueError(f'Integer ID {id_value} is too small to fit in the ID buffer.')
-    elif isinstance(id_value, str):
-        # str type
-        id_ptr.id_type = md_id_type.MID_STRING
-        id_chars = PyUnicode_AsUTF8AndSize(id_value, &id_len)
-        if id_len <= LONG_ID_SIZE:
-            memcpy(<void*> id_ptr.data, id_chars, id_len)
-            return
-        else:
-            raise ValueError(f'String ID {id_value} is too long to fit in the ID buffer.')
-    elif isinstance(id_value, bytes):
-        # bytes type
-        id_ptr.id_type = md_id_type.MID_BYTE
-        id_chars = <const char*> id_value
-        id_len = len(id_value)
-        if id_len <= LONG_ID_SIZE:
-            memcpy(<void*> id_ptr.data, id_chars, id_len)
-            return
-        else:
-            raise ValueError(f'Byte ID {id_value} is too long to fit in the ID buffer.')
-    elif isinstance(id_value, uuid.UUID):
-        # uuid type
-        id_ptr.id_type = md_id_type.MID_UUID
-        id_bytes = id_value.bytes_le
-        if MID_ALLOW_INT128:
-            memcpy(<void*> id_ptr.data, <const char*> id_bytes, 16)
-            return
-        else:
-            raise ValueError(f'UUID ID {id_value} is too long to fit in the ID buffer.')
-    else:
-        raise TypeError(f'Unsupported id type {type(id_value).__name__}.')
-
-
-cdef inline object c_get_long_id(const long_md_id* id_ptr):
-    cdef uint128_t _uv
-    cdef int128_t _iv
-
-    if id_ptr.id_type == md_id_type.MID_UNKNOWN:
-        return None
-    elif id_ptr.id_type == md_id_type.MID_UINT64:
-        return (<uint64_t*> id_ptr.data)[0]
-    elif id_ptr.id_type == md_id_type.MID_INT64:
-        return (<int64_t*> id_ptr.data)[0]
-    elif id_ptr.id_type == md_id_type.MID_UINT128:
-        _uv = c_read_uint128(<const void*> id_ptr.data)
-        return PyLong_FromUInt128(_uv)
-    elif id_ptr.id_type == md_id_type.MID_INT128:
-        _iv = c_read_int128(<const void*> id_ptr.data)
-        return PyLong_FromInt128(_iv)
-    elif id_ptr.id_type == md_id_type.MID_STRING:
-        return PyUnicode_FromString(&id_ptr.data[0])
-    elif id_ptr.id_type == md_id_type.MID_BYTE:
-        return PyBytes_FromStringAndSize(&id_ptr.data[0], LONG_ID_SIZE).rstrip(b'\0')
-    elif id_ptr.id_type == md_id_type.MID_UUID:
-        return uuid.UUID(bytes_le=id_ptr.data[:16])
-    raise ValueError(f'Cannot decode the id buffer with type {id_ptr.id_type}.')
-
-
 cdef class MarketData:
     def __dealloc__(self):
         if not self.owner:
@@ -282,26 +64,15 @@ cdef class MarketData:
             (<object> self).__dict__.update(state)
 
     def __copy__(self):
-        cdef md_data_type dtype = self.header.meta_info.dtype
-        cdef md_variant* header = c_md_new(dtype, NULL, 0., NULL, MD_DEFAULT_ALLOCATOR)
+        cdef const md_variant* header
+        if MD_DEFAULT_ALLOCATOR.with_shm:
+            # A shared-memory copy owns a ticker interned in the SHM pool.
+            header = c_md_copy(self.header, SHM_POOL, MD_DEFAULT_ALLOCATOR)
+        else:
+            # A heap copy can adopt the source's process-global ticker.
+            header = c_md_copy(self.header, NULL, MD_DEFAULT_ALLOCATOR)
         if not header:
             raise MemoryError(f'Failed to allocate shared memory for {self.c_dtype_name()}')
-        cdef size_t size = c_md_get_size(dtype)
-
-        # A full tick is born owning its books; keep them across the payload
-        # copy - the source's pointers are borrowed.
-        cdef md_orderbook* bid_slot = NULL
-        cdef md_orderbook* ask_slot = NULL
-        if dtype == md_data_type.DTYPE_TICK:
-            bid_slot = header.tick_data_full.bid
-            ask_slot = header.tick_data_full.ask
-
-        memcpy(<void*> header, <void*> self.header, size)
-
-        if dtype == md_data_type.DTYPE_TICK:
-            header.tick_data_full.bid = bid_slot
-            header.tick_data_full.ask = ask_slot
-
         cdef MarketData instance = MarketData.c_from_header(header, True)
         (<object> instance).__dict__.update((<object> self).__dict__)
         return instance
@@ -610,65 +381,3 @@ cdef class FilterMode:
             if md_filter_flag.MD_FILTER_NO_TICK & flag:
                 flags.append(FilterMode.NO_TICK)
             return flags
-
-
-# -- Config View -----------------------------------------------------------
-# Compile-time macro registry — nested, read-only mapping proxy (v0.12.1).
-# Runtime allocator state (MD_CFG_LOCKED / MD_CFG_SHARED / MD_CFG_FREELIST /
-# MD_CFG_BOOK_SIZE) is available directly from MD_DEFAULT_ALLOCATOR and the
-# module-level cdef globals; they are NOT frozen here.
-
-cdef dict _config_view = {
-    # === market data config ===
-    'market_data': {
-        'DEBUG':                       DEBUG,
-        'BOOK_SIZE':                   BOOK_SIZE,
-        'ID_SIZE':                     ID_SIZE,
-        'LONG_ID_SIZE':                LONG_ID_SIZE,
-        'MAX_WORKERS':                 MAX_WORKERS,
-        'MID_ALLOW_INT64':             MID_ALLOW_INT64,
-        'MID_ALLOW_INT128':            MID_ALLOW_INT128,
-        'LONG_MID_ALLOW_INT64':        LONG_MID_ALLOW_INT64,
-        'LONG_MID_ALLOW_INT128':       LONG_MID_ALLOW_INT128,
-        'DTYPE_MIN_SIZE':              DTYPE_MIN_SIZE,
-        'DTYPE_MAX_SIZE':              DTYPE_MAX_SIZE,
-        'MD_FILTER_ALL':               <int> MD_FILTER_ALL,
-    },
-
-    # === market data buffer ===
-    'market_data_buffer': {
-        'MD_BUF_PTR_DEFAULT_CAP':      MD_BUF_PTR_DEFAULT_CAP,
-        'MD_BUF_DATA_DEFAULT_CAP':     MD_BUF_DATA_DEFAULT_CAP,
-    },
-
-    # === exchange profile ===
-    'exchange_profile': {
-        'SECONDS_PER_DAY':             SECONDS_PER_DAY,
-        'SECONDS_PER_HOUR':            SECONDS_PER_HOUR,
-        'SECONDS_PER_MINUTE':          SECONDS_PER_MINUTE,
-        'NANOS_PER_SECOND':            NANOS_PER_SECOND,
-        'MICROS_PER_SECOND':           MICROS_PER_SECOND,
-        'UNIX_EPOCH_ORDINAL':          UNIX_EPOCH_ORDINAL,
-        'EX_PROFILE_ID_SIZE':          EX_PROFILE_ID_SIZE,
-        'EX_PROFILE_MIN_YEAR':         EX_PROFILE_MIN_YEAR,
-        'EX_PROFILE_MAX_YEAR':         EX_PROFILE_MAX_YEAR,
-        'EX_PROFILE_MAX_ORDINAL':      EX_PROFILE_MAX_ORDINAL,
-    },
-}
-
-from types import MappingProxyType
-CONFIG = MappingProxyType({
-    name: MappingProxyType(section) for name, section in _config_view.items()
-})
-globals()['CONFIG'] = CONFIG
-
-
-# -- Runtime config accessor (reads live cdef globals) --------------------
-class _RuntimeMarketDataConfig:
-    """Property-based accessor for MD_CFG_BOOK_SIZE (may change at runtime)."""
-    @property
-    def MD_CFG_BOOK_SIZE(self):
-        return MD_CFG_BOOK_SIZE
-
-
-RUNTIME_MD_CONFIG = _RuntimeMarketDataConfig()
