@@ -172,9 +172,14 @@ static inline const md_variant* c_md_send_to_shm(md_variant* market_data, alloca
 
     // Step 3: Initialize new market_data in SHM
     md_data_type dtype   = market_data->meta_info.dtype;
-    md_variant*  payload = c_md_new(dtype, shm_allocator);
+    md_variant*  payload = c_md_new(dtype, NULL, 0., NULL, shm_allocator);
     size_t       size    = c_md_get_size(dtype);
     if (!payload) return NULL;
+
+    // A full tick is born owning its books; the source's pointers copied below
+    // are borrowed, so keep the born books across the payload copy.
+    md_orderbook* bid_slot = dtype == DTYPE_TICK ? payload->tick_data_full.bid : NULL;
+    md_orderbook* ask_slot = dtype == DTYPE_TICK ? payload->tick_data_full.ask : NULL;
 
     memcpy((void*) payload, (void*) market_data, size);
     payload->meta_info.ticker = interned_ticker;
@@ -183,20 +188,22 @@ static inline const md_variant* c_md_send_to_shm(md_variant* market_data, alloca
     if (dtype == DTYPE_TICK) {
         md_tick_data* src_tick = &market_data->tick_data_full;
         md_tick_data* dst_tick = &payload->tick_data_full;
+        dst_tick->bid          = bid_slot;
+        dst_tick->ask          = ask_slot;
 
         // Bid order book
         if (src_tick->bid) {
             size_t        ob_capacity = src_tick->bid->capacity;
             size_t        ob_size     = sizeof(md_orderbook) + (ob_capacity * sizeof(md_orderbook_entry));
-            md_orderbook* ob_shm      = c_md_orderbook_new(ob_capacity, (const md_tick_data*) payload, shm_allocator);
+            md_orderbook* ob_shm      = c_md_orderbook_resize(&dst_tick->bid, ob_capacity, (const md_tick_data*) payload, shm_allocator);
             if (!ob_shm) {
                 c_md_free(payload);
                 return NULL;
             }
             memcpy((void*) ob_shm, (void*) src_tick->bid, ob_size);
-            dst_tick->bid = ob_shm;
         }
         else {
+            c_md_orderbook_free(dst_tick->bid);
             dst_tick->bid = NULL;
         }
 
@@ -204,15 +211,15 @@ static inline const md_variant* c_md_send_to_shm(md_variant* market_data, alloca
         if (src_tick->ask) {
             size_t        ob_capacity = src_tick->ask->capacity;
             size_t        ob_size     = sizeof(md_orderbook) + (ob_capacity * sizeof(md_orderbook_entry));
-            md_orderbook* ob_shm      = c_md_orderbook_new(ob_capacity, (const md_tick_data*) payload, shm_allocator);
+            md_orderbook* ob_shm      = c_md_orderbook_resize(&dst_tick->ask, ob_capacity, (const md_tick_data*) payload, shm_allocator);
             if (!ob_shm) {
                 c_md_free(payload);
                 return NULL;
             }
             memcpy((void*) ob_shm, (void*) src_tick->ask, ob_size);
-            dst_tick->ask = ob_shm;
         }
         else {
+            c_md_orderbook_free(dst_tick->ask);
             dst_tick->ask = NULL;
         }
     }
@@ -252,9 +259,14 @@ static inline const md_variant* c_md_copy_to_shm(const md_variant* market_data, 
 
     // Step 2: Initialize the copy in SHM
     md_data_type dtype   = market_data->meta_info.dtype;
-    md_variant*  payload = c_md_new(dtype, shm_allocator);
+    md_variant*  payload = c_md_new(dtype, NULL, 0., NULL, shm_allocator);
     size_t       size    = c_md_get_size(dtype);
     if (!payload) return NULL;
+
+    // A full tick is born owning its books; the source's pointers copied below
+    // are borrowed, so keep the born books across the payload copy.
+    md_orderbook* bid_slot = dtype == DTYPE_TICK ? payload->tick_data_full.bid : NULL;
+    md_orderbook* ask_slot = dtype == DTYPE_TICK ? payload->tick_data_full.ask : NULL;
 
     memcpy((void*) payload, (const void*) market_data, size);
     payload->meta_info.ticker = interned_ticker;
@@ -263,20 +275,22 @@ static inline const md_variant* c_md_copy_to_shm(const md_variant* market_data, 
     if (dtype == DTYPE_TICK) {
         const md_tick_data* src_tick = &market_data->tick_data_full;
         md_tick_data*       dst_tick = &payload->tick_data_full;
+        dst_tick->bid                = bid_slot;
+        dst_tick->ask                = ask_slot;
 
         // Bid order book
         if (src_tick->bid) {
             size_t        ob_capacity = src_tick->bid->capacity;
             size_t        ob_size     = sizeof(md_orderbook) + (ob_capacity * sizeof(md_orderbook_entry));
-            md_orderbook* ob_shm      = c_md_orderbook_new(ob_capacity, (const md_tick_data*) payload, shm_allocator);
+            md_orderbook* ob_shm      = c_md_orderbook_resize(&dst_tick->bid, ob_capacity, (const md_tick_data*) payload, shm_allocator);
             if (!ob_shm) {
                 c_md_free(payload);
                 return NULL;
             }
             memcpy((void*) ob_shm, (void*) src_tick->bid, ob_size);
-            dst_tick->bid = ob_shm;
         }
         else {
+            c_md_orderbook_free(dst_tick->bid);
             dst_tick->bid = NULL;
         }
 
@@ -284,15 +298,15 @@ static inline const md_variant* c_md_copy_to_shm(const md_variant* market_data, 
         if (src_tick->ask) {
             size_t        ob_capacity = src_tick->ask->capacity;
             size_t        ob_size     = sizeof(md_orderbook) + (ob_capacity * sizeof(md_orderbook_entry));
-            md_orderbook* ob_shm      = c_md_orderbook_new(ob_capacity, (const md_tick_data*) payload, shm_allocator);
+            md_orderbook* ob_shm      = c_md_orderbook_resize(&dst_tick->ask, ob_capacity, (const md_tick_data*) payload, shm_allocator);
             if (!ob_shm) {
                 c_md_free(payload);
                 return NULL;
             }
             memcpy((void*) ob_shm, (void*) src_tick->ask, ob_size);
-            dst_tick->ask = ob_shm;
         }
         else {
+            c_md_orderbook_free(dst_tick->ask);
             dst_tick->ask = NULL;
         }
     }
