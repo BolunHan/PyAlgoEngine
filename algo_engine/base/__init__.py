@@ -35,7 +35,7 @@ from .finance_decimal import FinancialDecimal
 
 from .c_allocator_protocol import MD_SHARED, MD_LOCKED, MD_LOCKFREE, MD_FREELIST
 
-from .c_market_data.c_market_data import BookConfigContext, MD_BOOK5, MD_BOOK10, MD_BOOK20, DataType, MarketData, FilterMode, CONFIG
+from .c_market_data.c_market_data import BookConfigContext, MD_BOOK5, MD_BOOK10, MD_BOOK20, DataType, MarketData, FilterMode
 from .c_market_data.c_internal import InternalData
 from .c_market_data.c_transaction import OrderType, TransactionDirection, TransactionOffset, TransactionSide, TransactionData, OrderData, TradeData
 from .c_market_data.c_tick import TickDataLite, OrderBook, TickData
@@ -49,7 +49,6 @@ __all__ = [
     'FinancialDecimal',
     "MD_SHARED", "MD_LOCKED", "MD_LOCKFREE", "MD_FREELIST", "MD_BOOK5", "MD_BOOK10", "MD_BOOK20",
     "DataType", "MarketData", "FilterMode",
-    "CONFIG",
     "InternalData",
     "OrderType", "TransactionDirection", "TransactionOffset", "TransactionSide", "TransactionData", "OrderData", "TradeData",
     "TickDataLite", "OrderBook", "TickData",
