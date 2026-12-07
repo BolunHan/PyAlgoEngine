@@ -363,6 +363,14 @@ if _editable_wheel is not None:
 
 
 cython_extension.extend([
+    # === Package Root Cython Extensions ===
+    Extension(
+        name="algo_engine.config_view",
+        sources=["algo_engine/config_view.pyx"],
+        include_dirs=[REPO_ROOT, *cbase.get_include()],
+        extra_compile_args=[*COMPILE_FLAGS]
+    ),
+
     # === Base Cython Extensions ===
     Extension(
         name="algo_engine.base.c_allocator_protocol",
