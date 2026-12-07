@@ -1,9 +1,4 @@
-from .c_market_data import (
-    BookConfigContext,
-    MD_BOOK5, MD_BOOK10, MD_BOOK20,
-    DataType, MarketData, FilterMode,
-    CONFIG
-)
+from .c_market_data import BookConfigContext, MD_BOOK5, MD_BOOK10, MD_BOOK20, DataType, MarketData, FilterMode
 from .c_internal import InternalData
 from .c_transaction import OrderType, TransactionDirection, TransactionOffset, TransactionSide, TransactionData, OrderData, TradeData
 from .c_tick import TickDataLite, OrderBook, TickData
@@ -14,7 +9,6 @@ from .c_market_data_buffer import InvalidBufferError, NotInSharedMemoryError, Bu
 __all__ = [
     "MD_BOOK5", "MD_BOOK10", "MD_BOOK20",
     "DataType", "MarketData", "FilterMode",
-    "CONFIG",
     "InternalData",
     "OrderType", "TransactionDirection", "TransactionOffset", "TransactionSide", "TransactionData", "OrderData", "TradeData",
     "TickDataLite", "OrderBook", "TickData",
