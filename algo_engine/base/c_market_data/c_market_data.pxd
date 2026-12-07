@@ -4,6 +4,7 @@ from libc.stdint cimport int8_t, uint32_t, uint64_t, uintptr_t
 
 from cbase.env cimport EnvConfigContext
 from cbase.allocator_protocol cimport allocator_protocol
+from cbase.intern_string cimport istr_map
 
 from algo_engine.exchange_profile.c_exchange_profile cimport session_datetime_t
 
@@ -302,7 +303,7 @@ cdef extern from "algo_engine/base/c_market_data/c_market_data.h":
     const md_filter_flag MD_FILTER_ALL
 
     void c_usleep(unsigned int usec) noexcept nogil
-    md_variant* c_md_new(md_data_type dtype, allocator_protocol* allocator) noexcept nogil
+    md_variant* c_md_new(md_data_type dtype, const char* ticker, double timestamp, istr_map* istr_pool, allocator_protocol* allocator) noexcept nogil
     void c_md_free(md_variant* market_data) noexcept nogil
     double c_md_get_price(const md_variant* market_data) noexcept nogil
     int c_md_get_last_price(const md_variant* market_data, double* out_px) noexcept nogil
@@ -320,8 +321,9 @@ cdef extern from "algo_engine/base/c_market_data/c_market_data.h":
     const char* c_md_state_name(md_order_state side) noexcept nogil
     size_t c_md_serialized_size(const md_variant* market_data)
     size_t c_md_serialize(const md_variant* market_data, char* out)
-    const md_variant* c_md_deserialize(const char* src, allocator_protocol* allocator) noexcept nogil
+    const md_variant* c_md_deserialize(const char* src, istr_map* istr_pool, allocator_protocol* allocator) noexcept nogil
     md_orderbook* c_md_orderbook_new(size_t book_size, const md_tick_data* parent, allocator_protocol* allocator) noexcept nogil
+    md_orderbook* c_md_orderbook_resize(md_orderbook** slot, size_t book_size, const md_tick_data* parent, allocator_protocol* allocator) noexcept nogil
     void c_md_orderbook_free(md_orderbook* orderbook) noexcept nogil
     int c_md_orderbook_sort(md_orderbook* orderbook) noexcept nogil
     c_bool c_md_state_working(md_order_state state) noexcept nogil
@@ -350,9 +352,6 @@ cdef class BookConfigContext(EnvConfigContext):
 cdef BookConfigContext MD_BOOK5
 cdef BookConfigContext MD_BOOK10
 cdef BookConfigContext MD_BOOK20
-
-cdef md_variant* c_init_buffer(md_data_type dtype, const char* ticker, double timestamp)
-cdef const md_variant* c_deserialize_buffer(const char* src)
 
 cdef void c_set_id(md_id* id_ptr, object id_value)
 cdef object c_get_id(const md_id* id_ptr)
