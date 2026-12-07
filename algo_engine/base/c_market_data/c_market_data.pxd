@@ -1,9 +1,9 @@
 from cpython.object cimport PyObject
-from libcpp cimport bool as c_bool
 from libc.stdint cimport int8_t, uint32_t, uint64_t, uintptr_t
+from libcpp cimport bool as c_bool
 
-from cbase.env cimport EnvConfigContext
 from cbase.allocator_protocol cimport allocator_protocol
+from cbase.env cimport EnvConfigContext
 from cbase.intern_string cimport istr_map
 
 from algo_engine.exchange_profile.c_exchange_profile cimport session_datetime_t
@@ -305,6 +305,7 @@ cdef extern from "algo_engine/base/c_market_data/c_market_data.h":
     void c_usleep(unsigned int usec) noexcept nogil
     md_variant* c_md_new(md_data_type dtype, const char* ticker, double timestamp, istr_map* istr_pool, allocator_protocol* allocator) noexcept nogil
     void c_md_free(md_variant* market_data) noexcept nogil
+    const md_variant* c_md_copy(const md_variant* market_data, istr_map* istr_pool, allocator_protocol* allocator) noexcept nogil
     double c_md_get_price(const md_variant* market_data) noexcept nogil
     int c_md_get_last_price(const md_variant* market_data, double* out_px) noexcept nogil
     md_offset c_md_side_offset(md_side side) noexcept nogil
@@ -342,6 +343,13 @@ cdef extern from "algo_engine/base/c_market_data/c_market_data.h":
     void c_md_filter_disable(md_filter_flag* flags, md_filter_flag flag_to_disable) noexcept nogil
 
 
+cdef extern from "algo_engine/base/c_market_data/c_market_data_py.h":
+    void c_set_id(md_id* id_ptr, PyObject* id_value) except *
+    object c_get_id(const md_id* id_ptr)
+    void c_set_long_id(long_md_id* id_ptr, PyObject* id_value) except *
+    object c_get_long_id(const long_md_id* id_ptr)
+
+
 cdef size_t MD_CFG_BOOK_SIZE
 
 
@@ -353,13 +361,9 @@ cdef BookConfigContext MD_BOOK5
 cdef BookConfigContext MD_BOOK10
 cdef BookConfigContext MD_BOOK20
 
-cdef void c_set_id(md_id* id_ptr, object id_value)
-cdef object c_get_id(const md_id* id_ptr)
-cdef void c_set_long_id(long_md_id* id_ptr, object id_value)
-cdef object c_get_long_id(const long_md_id* id_ptr)
-
 
 ctypedef object (*c_from_header_func)(const md_variant* market_data, bint owner)
+
 
 cdef c_from_header_func internal_from_header
 cdef c_from_header_func transaction_from_header
