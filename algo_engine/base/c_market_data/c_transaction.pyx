@@ -6,11 +6,14 @@ from cpython.unicode cimport PyUnicode_FromString, PyUnicode_AsUTF8
 from libc.math cimport INFINITY, NAN, isnan, copysign, fabs
 from libc.stdint cimport int8_t, uintptr_t
 
+from algo_engine.base.c_allocator_protocol cimport MD_DEFAULT_ALLOCATOR
+from algo_engine.base.c_intern_string cimport C_INTRA_POOL as HEAP_POOL, C_POOL as SHM_POOL
+
 from .c_market_data cimport (
     md_data_type, md_order_type, md_direction, md_offset, md_side,
-    md_transaction_data, c_md_side_opposite, c_md_side_sign, c_md_side_offset, c_md_side_direction,
+    md_transaction_data, c_md_new, c_md_side_opposite, c_md_side_sign, c_md_side_offset, c_md_side_direction,
     c_md_side_name, c_md_offset_name, c_md_direction_name, c_md_order_type_name,
-    c_init_buffer, c_set_id, c_get_id
+    c_set_id, c_get_id
 )
 
 
@@ -177,11 +180,15 @@ cdef class TransactionData(MarketData):
             object sell_id=None,
             **kwargs
     ):
-        cdef md_variant* header = c_init_buffer(
+        cdef md_variant* header = c_md_new(
             md_data_type.DTYPE_TRANSACTION,
             PyUnicode_AsUTF8(ticker),
-            timestamp
+            timestamp,
+            SHM_POOL if MD_DEFAULT_ALLOCATOR.with_shm else HEAP_POOL,
+            MD_DEFAULT_ALLOCATOR
         )
+        if not header:
+            raise MemoryError(f'Failed to allocate memory for <{self.__class__.__name__}>.')
 
         header.transaction_data.price = price
         header.transaction_data.volume = volume
@@ -333,11 +340,15 @@ cdef class OrderData(MarketData):
             md_order_type order_type=md_order_type.ORDER_GENERIC,
             **kwargs
     ):
-        cdef md_variant* header = c_init_buffer(
+        cdef md_variant* header = c_md_new(
             md_data_type.DTYPE_ORDER,
             PyUnicode_AsUTF8(ticker),
-            timestamp
+            timestamp,
+            SHM_POOL if MD_DEFAULT_ALLOCATOR.with_shm else HEAP_POOL,
+            MD_DEFAULT_ALLOCATOR
         )
+        if not header:
+            raise MemoryError(f'Failed to allocate memory for <{self.__class__.__name__}>.')
 
         header.order_data.price = price
         header.order_data.volume = volume
@@ -414,11 +425,15 @@ cdef class TradeData(TransactionData):
             object sell_id=None,
             **kwargs
     ):
-        cdef md_variant* header = c_init_buffer(
+        cdef md_variant* header = c_md_new(
             md_data_type.DTYPE_TRANSACTION,
             PyUnicode_AsUTF8(ticker),
-            timestamp
+            timestamp,
+            SHM_POOL if MD_DEFAULT_ALLOCATOR.with_shm else HEAP_POOL,
+            MD_DEFAULT_ALLOCATOR
         )
+        if not header:
+            raise MemoryError(f'Failed to allocate memory for <{self.__class__.__name__}>.')
 
         header.transaction_data.price = trade_price
         header.transaction_data.volume = trade_volume
