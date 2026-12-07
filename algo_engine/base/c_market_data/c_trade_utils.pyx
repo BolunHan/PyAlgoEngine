@@ -111,8 +111,9 @@ cdef class TradeReport(MarketData):
         else:
             header.trade_report.notional = notional
 
-        c_set_long_id(&header.trade_report.order_id, order_id)
-        c_set_long_id(&header.trade_report.trade_id, uuid.uuid4() if trade_id is NO_DEFAULT else trade_id)
+        cdef object trade_id_value = uuid.uuid4() if trade_id is NO_DEFAULT else trade_id
+        c_set_long_id(&header.trade_report.order_id, <PyObject*> order_id)
+        c_set_long_id(&header.trade_report.trade_id, <PyObject*> trade_id_value)
 
         self.header = header
         self.data_addr = <uintptr_t> header
@@ -182,14 +183,14 @@ cdef class TradeReport(MarketData):
         cdef md_variant* header = <md_variant*> self.header
         if order_id is NO_DEFAULT:
             order_id = uuid.uuid4()
-        c_set_long_id(&header.trade_report.order_id, order_id)
+        c_set_long_id(&header.trade_report.order_id, <PyObject*> order_id)
         return self
 
     cpdef TradeReport reset_trade_id(self, object trade_id=NO_DEFAULT):
         cdef md_variant* header = <md_variant*> self.header
         if trade_id is NO_DEFAULT or trade_id is None:
             trade_id = uuid.uuid4()
-        c_set_long_id(&header.trade_report.trade_id, trade_id)
+        c_set_long_id(&header.trade_report.trade_id, <PyObject*> trade_id)
         return self
 
     def to_json(self, str fmt='str', **kwargs):
@@ -309,7 +310,8 @@ cdef class TradeInstruction(MarketData):
         header.trade_instruction.order_type = order_type
         header.trade_instruction.multiplier = multiplier
 
-        c_set_long_id(&header.trade_instruction.order_id, uuid.uuid4() if order_id is NO_DEFAULT else order_id)
+        cdef object order_id_value = uuid.uuid4() if order_id is NO_DEFAULT else order_id
+        c_set_long_id(&header.trade_instruction.order_id, <PyObject*> order_id_value)
 
         header.trade_instruction.order_state = md_order_state.STATE_IDLE
         header.trade_instruction.filled_volume = 0.
@@ -418,8 +420,8 @@ cdef class TradeInstruction(MarketData):
         cdef md_variant* report_header
         for trade_report in self.trades.values():
             report_header = <md_variant*> trade_report.header
-            c_set_long_id(&report_header.trade_report.order_id, order_id)
-        c_set_long_id(&header.trade_instruction.order_id, order_id)
+            c_set_long_id(&report_header.trade_report.order_id, <PyObject*> order_id)
+        c_set_long_id(&header.trade_instruction.order_id, <PyObject*> order_id)
         return self
 
     cpdef TradeInstruction set_order_state(self, md_order_state order_state, double timestamp=NAN):
