@@ -148,83 +148,25 @@ static inline size_t c_md_total_buffer_size(const md_variant** md_array, size_t 
 static inline const md_variant* c_md_send_to_shm(md_variant* market_data, allocator_protocol* shm_allocator, istr_map* shm_pool) {
     if (!market_data || !shm_allocator || !shm_pool) return NULL;
 
-    // Step 1: Intern ticker string
-    const char* interned_ticker;
-    if (market_data->meta_info.ticker) {
-        if (shm_allocator->with_lock) {
-            interned_ticker = c_istr_synced(shm_pool, market_data->meta_info.ticker, 0, NULL);
-        }
-        else {
-            interned_ticker = c_istr(shm_pool, market_data->meta_info.ticker, 0, NULL);
-        }
-        if (!interned_ticker) return NULL;
-    }
-    else {
-        interned_ticker = NULL;
-    }
-
-    // Step 2: Check if already in SHM
+    // Step 1: Check if already in SHM; the source is adopted as-is.
     allocator_protocol* original_allocator = c_ap_protocol_from_ptr(market_data);
     if (original_allocator->shm_allocator == shm_allocator->shm_allocator) {
-        market_data->meta_info.ticker = interned_ticker;
+        if (market_data->meta_info.ticker) {
+            const char* interned_ticker;
+            if (shm_allocator->with_lock) {
+                interned_ticker = c_istr_synced(shm_pool, market_data->meta_info.ticker, 0, NULL);
+            }
+            else {
+                interned_ticker = c_istr(shm_pool, market_data->meta_info.ticker, 0, NULL);
+            }
+            if (!interned_ticker) return NULL;
+            market_data->meta_info.ticker = interned_ticker;
+        }
         return market_data;
     }
 
-    // Step 3: Initialize new market_data in SHM
-    md_data_type dtype   = market_data->meta_info.dtype;
-    md_variant*  payload = c_md_new(dtype, NULL, 0., NULL, shm_allocator);
-    size_t       size    = c_md_get_size(dtype);
-    if (!payload) return NULL;
-
-    // A full tick is born owning its books; the source's pointers copied below
-    // are borrowed, so keep the born books across the payload copy.
-    md_orderbook* bid_slot = dtype == DTYPE_TICK ? payload->tick_data_full.bid : NULL;
-    md_orderbook* ask_slot = dtype == DTYPE_TICK ? payload->tick_data_full.ask : NULL;
-
-    memcpy((void*) payload, (void*) market_data, size);
-    payload->meta_info.ticker = interned_ticker;
-
-    // Step 4: Handle order book pointers if md_tick_data
-    if (dtype == DTYPE_TICK) {
-        md_tick_data* src_tick = &market_data->tick_data_full;
-        md_tick_data* dst_tick = &payload->tick_data_full;
-        dst_tick->bid          = bid_slot;
-        dst_tick->ask          = ask_slot;
-
-        // Bid order book
-        if (src_tick->bid) {
-            size_t        ob_capacity = src_tick->bid->capacity;
-            size_t        ob_size     = sizeof(md_orderbook) + (ob_capacity * sizeof(md_orderbook_entry));
-            md_orderbook* ob_shm      = c_md_orderbook_resize(&dst_tick->bid, ob_capacity, (const md_tick_data*) payload, shm_allocator);
-            if (!ob_shm) {
-                c_md_free(payload);
-                return NULL;
-            }
-            memcpy((void*) ob_shm, (void*) src_tick->bid, ob_size);
-        }
-        else {
-            c_md_orderbook_free(dst_tick->bid);
-            dst_tick->bid = NULL;
-        }
-
-        // Ask order book
-        if (src_tick->ask) {
-            size_t        ob_capacity = src_tick->ask->capacity;
-            size_t        ob_size     = sizeof(md_orderbook) + (ob_capacity * sizeof(md_orderbook_entry));
-            md_orderbook* ob_shm      = c_md_orderbook_resize(&dst_tick->ask, ob_capacity, (const md_tick_data*) payload, shm_allocator);
-            if (!ob_shm) {
-                c_md_free(payload);
-                return NULL;
-            }
-            memcpy((void*) ob_shm, (void*) src_tick->ask, ob_size);
-        }
-        else {
-            c_md_orderbook_free(dst_tick->ask);
-            dst_tick->ask = NULL;
-        }
-    }
-
-    return payload;
+    // Step 2: Copy into SHM; the copy interns the ticker into the same pool.
+    return c_md_copy(market_data, shm_pool, shm_allocator);
 }
 
 /**
@@ -232,7 +174,10 @@ static inline const md_variant* c_md_send_to_shm(md_variant* market_data, alloca
  *
  * Unlike `c_md_send_to_shm`, the source is never adopted: the result is always
  * a newly allocated copy in the shared-memory region, even when the source
- * already lives there, and the caller keeps ownership of the source.
+ * already lives there, and the caller keeps ownership of the source. A source
+ * already in the region carries a ticker interned in `shm_pool`, so the copy
+ * adopts it instead of interning it again; a foreign (heap) source has its
+ * ticker interned into the region.
  *
  * @param market_data The source (borrowed; never modified).
  * @param shm_allocator The shared-memory allocator.
@@ -242,76 +187,11 @@ static inline const md_variant* c_md_send_to_shm(md_variant* market_data, alloca
 static inline const md_variant* c_md_copy_to_shm(const md_variant* market_data, allocator_protocol* shm_allocator, istr_map* shm_pool) {
     if (!market_data || !shm_allocator || !shm_pool) return NULL;
 
-    // Step 1: Intern ticker string
-    const char* interned_ticker;
-    if (market_data->meta_info.ticker) {
-        if (shm_allocator->with_lock) {
-            interned_ticker = c_istr_synced(shm_pool, market_data->meta_info.ticker, 0, NULL);
-        }
-        else {
-            interned_ticker = c_istr(shm_pool, market_data->meta_info.ticker, 0, NULL);
-        }
-        if (!interned_ticker) return NULL;
-    }
-    else {
-        interned_ticker = NULL;
-    }
-
-    // Step 2: Initialize the copy in SHM
-    md_data_type dtype   = market_data->meta_info.dtype;
-    md_variant*  payload = c_md_new(dtype, NULL, 0., NULL, shm_allocator);
-    size_t       size    = c_md_get_size(dtype);
-    if (!payload) return NULL;
-
-    // A full tick is born owning its books; the source's pointers copied below
-    // are borrowed, so keep the born books across the payload copy.
-    md_orderbook* bid_slot = dtype == DTYPE_TICK ? payload->tick_data_full.bid : NULL;
-    md_orderbook* ask_slot = dtype == DTYPE_TICK ? payload->tick_data_full.ask : NULL;
-
-    memcpy((void*) payload, (const void*) market_data, size);
-    payload->meta_info.ticker = interned_ticker;
-
-    // Step 3: Handle order book pointers if md_tick_data
-    if (dtype == DTYPE_TICK) {
-        const md_tick_data* src_tick = &market_data->tick_data_full;
-        md_tick_data*       dst_tick = &payload->tick_data_full;
-        dst_tick->bid                = bid_slot;
-        dst_tick->ask                = ask_slot;
-
-        // Bid order book
-        if (src_tick->bid) {
-            size_t        ob_capacity = src_tick->bid->capacity;
-            size_t        ob_size     = sizeof(md_orderbook) + (ob_capacity * sizeof(md_orderbook_entry));
-            md_orderbook* ob_shm      = c_md_orderbook_resize(&dst_tick->bid, ob_capacity, (const md_tick_data*) payload, shm_allocator);
-            if (!ob_shm) {
-                c_md_free(payload);
-                return NULL;
-            }
-            memcpy((void*) ob_shm, (void*) src_tick->bid, ob_size);
-        }
-        else {
-            c_md_orderbook_free(dst_tick->bid);
-            dst_tick->bid = NULL;
-        }
-
-        // Ask order book
-        if (src_tick->ask) {
-            size_t        ob_capacity = src_tick->ask->capacity;
-            size_t        ob_size     = sizeof(md_orderbook) + (ob_capacity * sizeof(md_orderbook_entry));
-            md_orderbook* ob_shm      = c_md_orderbook_resize(&dst_tick->ask, ob_capacity, (const md_tick_data*) payload, shm_allocator);
-            if (!ob_shm) {
-                c_md_free(payload);
-                return NULL;
-            }
-            memcpy((void*) ob_shm, (void*) src_tick->ask, ob_size);
-        }
-        else {
-            c_md_orderbook_free(dst_tick->ask);
-            dst_tick->ask = NULL;
-        }
-    }
-
-    return payload;
+    // The ticker of a source already in the region is interned in the pool;
+    // adopt it. A foreign source must be interned into the region.
+    allocator_protocol* source_allocator = c_ap_protocol_from_ptr(market_data);
+    istr_map*           istr_pool        = source_allocator->shm_allocator == shm_allocator->shm_allocator ? NULL : shm_pool;
+    return c_md_copy(market_data, istr_pool, shm_allocator);
 }
 
 // ========== BlockBuffer API Functions ==========
