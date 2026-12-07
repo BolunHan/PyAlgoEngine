@@ -1,4 +1,4 @@
-from .c_market_data cimport md_variant, md_orderbook, MarketData
+from .c_market_data cimport MarketData, md_orderbook, md_variant
 
 
 cdef class TickDataLite(MarketData):
