@@ -377,7 +377,7 @@ static inline void              c_usleep(unsigned int usec);
  * @param dtype Concrete data type to allocate.
  * @param ticker Ticker to intern, or NULL to leave the meta ticker unset.
  * @param timestamp Unix timestamp for meta_info.dt; 0 leaves it unstamped.
- * @param istr_pool Intern pool that owns the ticker; required with a ticker.
+ * @param istr_pool Intern pool that owns the ticker; NULL adopts `ticker` as-is.
  * @param allocator Allocator schematic.
  * @return Pointer to allocated `md_variant`, or NULL on failure.
  */
@@ -393,6 +393,20 @@ static inline md_variant*       c_md_new(md_data_type dtype, const char* ticker,
  * @param market_data Variant to release; NULL is a no-op.
  */
 static inline void              c_md_free(md_variant* market_data);
+
+/**
+ * @brief Copy a market-data variant into a fresh, caller-owned block.
+ *
+ * The copy is a full duplicate: dtype, session datetime, payload and — for a
+ * full tick — both order books. The source ticker is re-interned into
+ * `istr_pool`; a NULL pool adopts it as-is (the string is already interned).
+ *
+ * @param market_data Source variant (borrowed; never modified).
+ * @param istr_pool Intern pool for the ticker; NULL adopts the source pointer.
+ * @param allocator Allocator schematic for the copy.
+ * @return The new variant, or NULL on failure.
+ */
+static inline const md_variant* c_md_copy(const md_variant* market_data, istr_map* istr_pool, allocator_protocol* allocator);
 
 /**
  * @brief Get the representative price from a market_data union.
@@ -709,9 +723,6 @@ static inline void c_usleep(unsigned int usec) {
 }
 
 static inline md_variant* c_md_new(md_data_type dtype, const char* ticker, double timestamp, istr_map* istr_pool, allocator_protocol* allocator) {
-    // A ticker can only be adopted when the pool owning it is known.
-    if (ticker && !istr_pool) return NULL;
-
     size_t size = c_md_get_size(dtype);
     if (size == 0) return NULL;
     md_meta* meta = (md_meta*) c_ap_alloc(size, allocator);
@@ -729,13 +740,19 @@ static inline md_variant* c_md_new(md_data_type dtype, const char* ticker, doubl
     }
 
     if (ticker) {
-        const bool  locked   = allocator && allocator->with_lock;
-        const char* interned = locked ? c_istr_synced(istr_pool, ticker, 0, NULL) : c_istr(istr_pool, ticker, 0, NULL);
-        if (!interned) {
-            c_ap_free(meta);
-            return NULL;
+        // Without a pool the ticker is already interned and is adopted as-is.
+        if (istr_pool) {
+            const bool  locked   = allocator && allocator->with_lock;
+            const char* interned = locked ? c_istr_synced(istr_pool, ticker, 0, NULL) : c_istr(istr_pool, ticker, 0, NULL);
+            if (!interned) {
+                c_ap_free(meta);
+                return NULL;
+            }
+            meta->ticker = interned;
         }
-        meta->ticker = interned;
+        else {
+            meta->ticker = ticker;
+        }
     }
 
     md_variant* market_data = (md_variant*) meta;
@@ -777,6 +794,61 @@ static inline void c_md_free(md_variant* market_data) {
 #endif
     if (previous == 1) c_ap_free_owned(market_data);
 #endif
+}
+
+static inline const md_variant* c_md_copy(const md_variant* market_data, istr_map* istr_pool, allocator_protocol* allocator) {
+    if (!market_data) return NULL;
+
+    md_data_type dtype = market_data->meta_info.dtype;
+    size_t       size  = c_md_get_size(dtype);
+    if (size == 0) return NULL;
+
+    md_variant* payload = c_md_new(dtype, market_data->meta_info.ticker, 0., istr_pool, allocator);
+    if (!payload) return NULL;
+    const char*   interned_ticker = payload->meta_info.ticker;
+
+    // A full tick is born owning its books; the source's pointers copied below
+    // are borrowed, so keep the born books across the payload copy.
+    md_orderbook* bid_slot = dtype == DTYPE_TICK ? payload->tick_data_full.bid : NULL;
+    md_orderbook* ask_slot = dtype == DTYPE_TICK ? payload->tick_data_full.ask : NULL;
+
+    memcpy((void*) payload, (const void*) market_data, size);
+    payload->meta_info.ticker = interned_ticker;
+
+    if (dtype == DTYPE_TICK) {
+        const md_tick_data* src_tick = &market_data->tick_data_full;
+        md_tick_data*       dst_tick = &payload->tick_data_full;
+        dst_tick->bid                = bid_slot;
+        dst_tick->ask                = ask_slot;
+
+        if (src_tick->bid) {
+            md_orderbook* ob = c_md_orderbook_resize(&dst_tick->bid, src_tick->bid->capacity, (const md_tick_data*) payload, allocator);
+            if (!ob) {
+                c_md_free(payload);
+                return NULL;
+            }
+            memcpy(ob, src_tick->bid, sizeof(md_orderbook) + src_tick->bid->capacity * sizeof(md_orderbook_entry));
+        }
+        else {
+            c_md_orderbook_free(dst_tick->bid);
+            dst_tick->bid = NULL;
+        }
+
+        if (src_tick->ask) {
+            md_orderbook* ob = c_md_orderbook_resize(&dst_tick->ask, src_tick->ask->capacity, (const md_tick_data*) payload, allocator);
+            if (!ob) {
+                c_md_free(payload);
+                return NULL;
+            }
+            memcpy(ob, src_tick->ask, sizeof(md_orderbook) + src_tick->ask->capacity * sizeof(md_orderbook_entry));
+        }
+        else {
+            c_md_orderbook_free(dst_tick->ask);
+            dst_tick->ask = NULL;
+        }
+    }
+
+    return payload;
 }
 
 static inline double c_md_dt_sort_key(const session_datetime_t* dt) {
@@ -1256,7 +1328,7 @@ static inline size_t c_md_serialize(const md_variant* market_data, char* out) {
 static inline const md_variant* c_md_deserialize(const char* src, istr_map* istr_pool, allocator_protocol* allocator) {
     if (!src) return NULL;
 
-    const char* cursor = src;
+    const char*  cursor = src;
 
     // Step 1: Read dtype
     md_data_type dtype = (md_data_type) cursor[0];
