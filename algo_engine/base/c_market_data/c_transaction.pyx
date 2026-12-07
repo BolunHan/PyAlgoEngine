@@ -1,20 +1,16 @@
 import enum
 import warnings
 
-from cpython.list cimport PyList_Size, PyList_GET_ITEM
-from cpython.unicode cimport PyUnicode_FromString, PyUnicode_AsUTF8
-from libc.math cimport INFINITY, NAN, isnan, copysign, fabs
+from cpython.list cimport PyList_GET_ITEM, PyList_Size
+from cpython.object cimport PyObject
+from cpython.unicode cimport PyUnicode_AsUTF8, PyUnicode_FromString
+from libc.math cimport INFINITY, NAN, copysign, fabs, isnan
 from libc.stdint cimport int8_t, uintptr_t
 
 from algo_engine.base.c_allocator_protocol cimport MD_DEFAULT_ALLOCATOR
 from algo_engine.base.c_intern_string cimport C_INTRA_POOL as HEAP_POOL, C_POOL as SHM_POOL
 
-from .c_market_data cimport (
-    md_data_type, md_order_type, md_direction, md_offset, md_side,
-    md_transaction_data, c_md_new, c_md_side_opposite, c_md_side_sign, c_md_side_offset, c_md_side_direction,
-    c_md_side_name, c_md_offset_name, c_md_direction_name, c_md_order_type_name,
-    c_set_id, c_get_id
-)
+from .c_market_data cimport c_get_id, c_md_direction_name, c_md_new, c_md_offset_name, c_md_order_type_name, c_md_side_direction, c_md_side_name, c_md_side_offset, c_md_side_opposite, c_md_side_sign, c_set_id, md_data_type, md_direction, md_offset, md_order_type, md_side, md_transaction_data
 
 
 class OrderType(enum.IntEnum):
@@ -200,9 +196,9 @@ cdef class TransactionData(MarketData):
         else:
             header.transaction_data.notional = notional
 
-        c_set_id(&header.transaction_data.transaction_id, transaction_id)
-        c_set_id(&header.transaction_data.buy_id, buy_id)
-        c_set_id(&header.transaction_data.sell_id, sell_id)
+        c_set_id(&header.transaction_data.transaction_id, <PyObject*> transaction_id)
+        c_set_id(&header.transaction_data.buy_id, <PyObject*> buy_id)
+        c_set_id(&header.transaction_data.sell_id, <PyObject*> sell_id)
 
         self.header = header
         self.data_addr = <uintptr_t> header
@@ -355,7 +351,7 @@ cdef class OrderData(MarketData):
         header.order_data.side = side
         header.order_data.order_type = order_type
 
-        c_set_id(id_ptr=&header.order_data.order_id, id_value=order_id)
+        c_set_id(&header.order_data.order_id, <PyObject*> order_id)
 
         self.header = header
         self.data_addr = <uintptr_t> header
@@ -445,9 +441,9 @@ cdef class TradeData(TransactionData):
         else:
             header.transaction_data.notional = notional
 
-        c_set_id(&header.transaction_data.transaction_id, transaction_id)
-        c_set_id(&header.transaction_data.buy_id, buy_id)
-        c_set_id(&header.transaction_data.sell_id, sell_id)
+        c_set_id(&header.transaction_data.transaction_id, <PyObject*> transaction_id)
+        c_set_id(&header.transaction_data.buy_id, <PyObject*> buy_id)
+        c_set_id(&header.transaction_data.sell_id, <PyObject*> sell_id)
 
         self.header = header
         self.data_addr = <uintptr_t> header
