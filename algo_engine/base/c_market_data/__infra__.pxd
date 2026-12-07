@@ -117,6 +117,7 @@ from .c_market_data cimport (
     c_md_serialized_size,
     c_md_serialize,
     c_md_deserialize,
+    c_md_copy,
     c_md_orderbook_new,
     c_md_orderbook_resize,
     c_md_orderbook_free,
