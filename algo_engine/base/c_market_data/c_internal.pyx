@@ -1,7 +1,10 @@
 from cpython.unicode cimport PyUnicode_AsUTF8
 from libc.stdint cimport uintptr_t
 
-from .c_market_data cimport c_init_buffer, md_data_type
+from algo_engine.base.c_allocator_protocol cimport MD_DEFAULT_ALLOCATOR
+from algo_engine.base.c_intern_string cimport C_INTRA_POOL as HEAP_POOL, C_POOL as SHM_POOL
+
+from .c_market_data cimport c_md_new, md_data_type
 
 
 cdef class InternalData(MarketData):
@@ -13,11 +16,15 @@ cdef class InternalData(MarketData):
             uint32_t code,
             **kwargs
     ):
-        cdef md_variant* header = c_init_buffer(
+        cdef md_variant* header = c_md_new(
             md_data_type.DTYPE_INTERNAL,
             PyUnicode_AsUTF8(ticker),
-            timestamp
+            timestamp,
+            SHM_POOL if MD_DEFAULT_ALLOCATOR.with_shm else HEAP_POOL,
+            MD_DEFAULT_ALLOCATOR
         )
+        if not header:
+            raise MemoryError(f'Failed to allocate memory for <{self.__class__.__name__}>.')
 
         header.internal.code = code
 
