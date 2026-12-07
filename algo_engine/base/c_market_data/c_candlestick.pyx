@@ -1,4 +1,4 @@
-from cpython.datetime cimport PyDateTime_GET_DAY, PyDateTime_GET_MONTH, PyDateTime_GET_YEAR, datetime, date, timedelta
+from cpython.datetime cimport PyDateTime_GET_DAY, PyDateTime_GET_MONTH, PyDateTime_GET_YEAR, date as py_date, timedelta as py_timedelta
 from cpython.unicode cimport PyUnicode_AsUTF8
 from libc.math cimport NAN
 from libc.stdint cimport uint64_t, uintptr_t
@@ -7,6 +7,7 @@ from libc.string cimport memset
 from algo_engine.base.c_allocator_protocol cimport MD_DEFAULT_ALLOCATOR
 from algo_engine.base.c_intern_string cimport C_INTRA_POOL as HEAP_POOL, C_POOL as SHM_POOL
 from algo_engine.exchange_profile.c_exchange_profile cimport PROFILE, c_ex_profile_session_date_init, session_datetime_t
+
 from .c_market_data cimport c_md_new, md_data_type, md_variant
 
 
@@ -44,7 +45,7 @@ cdef class BarData(MarketData):
             else:
                 bar_span_seconds = timestamp - start_timestamp
         else:
-            if isinstance(bar_span, timedelta):
+            if isinstance(bar_span, py_timedelta):
                 bar_span_seconds = bar_span.total_seconds()
             else:
                 bar_span_seconds = <double> bar_span
@@ -147,7 +148,7 @@ cdef class BarData(MarketData):
 
     property bar_span:
         def __get__(self):
-            return timedelta(seconds=self.header.bar_data.bar_span)
+            return py_timedelta(seconds=self.header.bar_data.bar_span)
 
     property vwap:
         def __get__(self):
@@ -183,7 +184,7 @@ cdef class DailyBar(BarData):
             self,
             *,
             str ticker,
-            date market_date,
+            py_date market_date,
             double high_price,
             double low_price,
             double open_price,
@@ -230,7 +231,7 @@ cdef class DailyBar(BarData):
     property market_date:
         def __get__(self):
             cdef const session_datetime_t* dt = &self.header.meta_info.dt
-            return date(year=dt.date.year, month=dt.date.month, day=dt.date.day)
+            return py_date(year=dt.date.year, month=dt.date.month, day=dt.date.day)
 
     property market_time:
         def __get__(self):
@@ -247,7 +248,7 @@ cdef class DailyBar(BarData):
     property bar_span:
         def __get__(self):
             cdef double bar_span_seconds = self.header.bar_data.bar_span
-            return timedelta(days=bar_span_seconds)
+            return py_timedelta(days=bar_span_seconds)
 
     property bar_type:
         def __get__(self):

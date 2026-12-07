@@ -1,4 +1,4 @@
-from .c_market_data cimport md_variant, MarketData
+from .c_market_data cimport MarketData, md_variant
 
 
 cdef class BarData(MarketData):
