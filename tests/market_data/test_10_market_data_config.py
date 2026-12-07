@@ -1,10 +1,7 @@
 import unittest
 
 from algo_engine.base.c_allocator_protocol import MDConfigContext, RUNTIME_ALLOCATOR_CONFIG
-from algo_engine.base.c_market_data import c_market_data as md
-
-CONFIG = md.CONFIG
-RUNTIME_MD_CONFIG = md.RUNTIME_MD_CONFIG
+from algo_engine.config_view import CONFIG
 
 
 class TestEnvConfigAndViewer(unittest.TestCase):
@@ -13,7 +10,7 @@ class TestEnvConfigAndViewer(unittest.TestCase):
         self.assertEqual(type(CONFIG).__name__, 'mappingproxy')
 
         # sections are mapping proxies too
-        for section in ('market_data', 'market_data_buffer', 'exchange_profile'):
+        for section in ('market_data', 'market_data_buffer', 'exchange_profile', 'runtime'):
             self.assertIn(section, CONFIG)
             self.assertEqual(type(CONFIG[section]).__name__, 'mappingproxy')
 
@@ -84,11 +81,12 @@ class TestEnvConfigAndViewer(unittest.TestCase):
         self.assertEqual(RUNTIME_ALLOCATOR_CONFIG.MD_CFG_SHARED, original_shared)
 
     def test_runtime_config_reflects_globals(self):
-        """RUNTIME_ALLOCATOR_CONFIG reads live cdef globals."""
+        """RUNTIME_ALLOCATOR_CONFIG reads live cdef globals; CONFIG carries the
+        market-data book size snapshot."""
         self.assertIsInstance(RUNTIME_ALLOCATOR_CONFIG.MD_CFG_LOCKED, bool)
         self.assertIsInstance(RUNTIME_ALLOCATOR_CONFIG.MD_CFG_SHARED, bool)
         self.assertIsInstance(RUNTIME_ALLOCATOR_CONFIG.MD_CFG_FREELIST, bool)
-        self.assertIsInstance(RUNTIME_MD_CONFIG.MD_CFG_BOOK_SIZE, int)
+        self.assertIsInstance(CONFIG['runtime']['MD_CFG_BOOK_SIZE'], int)
 
 
 if __name__ == "__main__":
