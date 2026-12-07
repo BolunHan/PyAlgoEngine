@@ -1,7 +1,6 @@
 from libc.stdint cimport uint32_t
 
-from .c_market_data cimport md_variant, MarketData
-
+from .c_market_data cimport MarketData, md_variant
 
 cdef class InternalData(MarketData):
     cdef uint32_t code
