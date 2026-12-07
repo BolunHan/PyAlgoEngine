@@ -360,7 +360,7 @@ cdef class SimMatch(CCPType):
             order_id = order.order_id
             key = order.header.trade_instruction.order_id
         else:
-            c_set_long_id(&key, order_id)
+            c_set_long_id(&key, <PyObject*> order_id)
 
         cdef int ret_code = c_smm_match_cancel(self.header, &key)
         if ret_code == smm_ret_code.SMM_OK:
