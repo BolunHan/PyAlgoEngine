@@ -67,7 +67,7 @@ def _format_config_view(config: Mapping, indent: int = 0) -> str:
 @functools.cache
 def get_include() -> list[str]:
     import os
-    from .base import CONFIG
+    from .config_view import CONFIG
 
     res_dir = pathlib.Path(__file__).parent
     LOGGER.info(
