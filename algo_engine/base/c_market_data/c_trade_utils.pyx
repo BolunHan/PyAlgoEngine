@@ -11,9 +11,11 @@ from libc.stdint cimport int8_t, uintptr_t
 from cbase.allocator_protocol cimport CCPType
 
 from algo_engine.base import LOGGER
+from algo_engine.base.c_allocator_protocol cimport MD_DEFAULT_ALLOCATOR
+from algo_engine.base.c_intern_string cimport C_INTRA_POOL as HEAP_POOL, C_POOL as SHM_POOL
 from algo_engine.exchange_profile.c_exchange_profile cimport PROFILE
 
-from .c_market_data cimport c_get_long_id, c_init_buffer, c_md_long_id_equal, c_md_order_type_name, c_md_side_name, c_md_side_sign, c_md_state_cancellable, c_md_state_done, c_md_state_name, c_md_state_placed, c_md_state_working, c_set_long_id, md_data_type, md_order_type, md_side
+from .c_market_data cimport c_get_long_id, c_md_long_id_equal, c_md_new, c_md_order_type_name, c_md_side_name, c_md_side_sign, c_md_state_cancellable, c_md_state_done, c_md_state_name, c_md_state_placed, c_md_state_working, c_set_long_id, md_data_type, md_order_type, md_side
 from .c_transaction import OrderType, TransactionSide
 
 cdef object NO_DEFAULT = object()
@@ -88,11 +90,15 @@ cdef class TradeReport(MarketData):
         if volume < 0:
             raise ValueError("Volume must be non-negative.")
 
-        cdef md_variant* header = c_init_buffer(
+        cdef md_variant* header = c_md_new(
             md_data_type.DTYPE_REPORT,
             PyUnicode_AsUTF8(ticker),
-            timestamp
+            timestamp,
+            SHM_POOL if MD_DEFAULT_ALLOCATOR.with_shm else HEAP_POOL,
+            MD_DEFAULT_ALLOCATOR
         )
+        if not header:
+            raise MemoryError(f'Failed to allocate memory for <{self.__class__.__name__}>.')
 
         header.trade_report.price = price
         header.trade_report.volume = volume
@@ -284,11 +290,15 @@ cdef class TradeInstruction(MarketData):
             object order_id=NO_DEFAULT,
             **kwargs
     ):
-        cdef md_variant* header = c_init_buffer(
+        cdef md_variant* header = c_md_new(
             md_data_type.DTYPE_INSTRUCTION,
             PyUnicode_AsUTF8(ticker),
-            timestamp
+            timestamp,
+            SHM_POOL if MD_DEFAULT_ALLOCATOR.with_shm else HEAP_POOL,
+            MD_DEFAULT_ALLOCATOR
         )
+        if not header:
+            raise MemoryError(f'Failed to allocate memory for <{self.__class__.__name__}>.')
 
         if volume <= 0:
             raise ValueError("Volume must be positive")
