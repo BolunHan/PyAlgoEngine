@@ -4,8 +4,10 @@ from libc.math cimport NAN
 from libc.stdint cimport uint64_t, uintptr_t
 from libc.string cimport memset
 
+from algo_engine.base.c_allocator_protocol cimport MD_DEFAULT_ALLOCATOR
+from algo_engine.base.c_intern_string cimport C_INTRA_POOL as HEAP_POOL, C_POOL as SHM_POOL
 from algo_engine.exchange_profile.c_exchange_profile cimport PROFILE, c_ex_profile_session_date_init, session_datetime_t
-from .c_market_data cimport md_data_type, md_variant, c_init_buffer
+from .c_market_data cimport c_md_new, md_data_type, md_variant
 
 
 cdef class BarData(MarketData):
@@ -25,11 +27,15 @@ cdef class BarData(MarketData):
             object bar_span=None,
             **kwargs
     ):
-        cdef md_variant* header = c_init_buffer(
+        cdef md_variant* header = c_md_new(
             md_data_type.DTYPE_BAR,
             PyUnicode_AsUTF8(ticker),
-            timestamp
+            timestamp,
+            SHM_POOL if MD_DEFAULT_ALLOCATOR.with_shm else HEAP_POOL,
+            MD_DEFAULT_ALLOCATOR
         )
+        if not header:
+            raise MemoryError(f'Failed to allocate memory for <{self.__class__.__name__}>.')
 
         cdef double bar_span_seconds
         if bar_span is None:
