@@ -549,7 +549,7 @@ class ConfigViewer(object):
 
     @property
     def MD_CFG_BOOK_SIZE(self) -> int:
-        """[RUNTIME CONFIG] The default book size for order book related market data (OrderBook, TickData). Defaults to the compile-time BOOK_SIZE."""
+        """[RUNTIME CONFIG] The default book size for a standalone OrderBook. TickData books are allocated by the C constructor at the compile-time BOOK_SIZE."""
         ...
 
 

@@ -13,9 +13,9 @@ from cbase.backports.pylong cimport PyLong_AsInt128, PyLong_AsUInt128, PyLong_Fr
 from cbase.int128 cimport c_read_int128, c_read_uint128, c_write_int128, c_write_uint128, int128_t, uint128_t
 
 from algo_engine.base.c_allocator_protocol cimport MD_DEFAULT_ALLOCATOR
-from algo_engine.base.c_intern_string cimport C_INTRA_POOL as HEAP_POOL, C_POOL as SHM_POOL, c_istr, c_istr_synced
+from algo_engine.base.c_intern_string cimport C_INTRA_POOL as HEAP_POOL, C_POOL as SHM_POOL, c_istr_synced
 from algo_engine.exchange_profile.c_exchange_profile cimport (
-    PROFILE, SessionDate, SessionDateTime, SessionTime, c_ex_profile_unix_to_datetime, session_type,
+    PROFILE, SessionDate, SessionDateTime, SessionTime,
     SECONDS_PER_DAY, SECONDS_PER_HOUR, SECONDS_PER_MINUTE,
     NANOS_PER_SECOND, MICROS_PER_SECOND, UNIX_EPOCH_ORDINAL,
     EX_PROFILE_ID_SIZE, EX_PROFILE_MIN_YEAR, EX_PROFILE_MAX_YEAR, EX_PROFILE_MAX_ORDINAL,
@@ -62,62 +62,6 @@ cdef BookConfigContext MD_BOOK20    = BookConfigContext(book_size=20)
 globals()['MD_BOOK5'] = MD_BOOK5
 globals()['MD_BOOK10'] = MD_BOOK10
 globals()['MD_BOOK20'] = MD_BOOK20
-
-
-cdef inline md_variant* c_init_buffer(md_data_type dtype, const char* ticker, double timestamp):
-    cdef md_variant* market_data
-
-    market_data = c_md_new(dtype, MD_DEFAULT_ALLOCATOR)
-    if not market_data:
-        raise MemoryError(f'Failed to allocate shared memory for {PyUnicode_FromString(c_md_dtype_name(dtype))}')
-    cdef md_meta* meta_data = <md_meta*> market_data
-
-    if MD_DEFAULT_ALLOCATOR.with_shm:
-        if MD_DEFAULT_ALLOCATOR.with_lock:
-            meta_data.ticker = c_istr_synced(SHM_POOL, ticker, 0, NULL)
-        else:
-            meta_data.ticker = c_istr(SHM_POOL, ticker, 0, NULL)
-    else:
-        if MD_DEFAULT_ALLOCATOR.with_lock:
-            meta_data.ticker = c_istr_synced(HEAP_POOL, ticker, 0, NULL)
-        else:
-            meta_data.ticker = c_istr(HEAP_POOL, ticker, 0, NULL)
-
-    if not meta_data.ticker:
-        raise MemoryError('Failed to intern ticker string')
-
-    meta_data.dtype = dtype
-    c_ex_profile_unix_to_datetime(timestamp, &meta_data.dt)
-    meta_data.dt.date.stype = session_type.SESSION_TYPE_NORMINAL
-    return market_data
-
-
-cdef inline const md_variant* c_deserialize_buffer(const char* src):
-    cdef md_variant* market_data = <md_variant*> c_md_deserialize(src, MD_DEFAULT_ALLOCATOR)
-
-    if not market_data:
-        raise MemoryError('Failed to deserialize market data from bytes')
-    cdef md_meta* meta_data = <md_meta*> market_data
-
-    cdef const char* ticker = meta_data.ticker
-    if not ticker:
-        raise ValueError('Deserialized market data has null ticker string')
-    # Original deserialized const char* ticker is a borrowed reference, pointed to the const char* src, so no need for freeing
-    if MD_DEFAULT_ALLOCATOR.with_shm:
-        if MD_DEFAULT_ALLOCATOR.with_lock:
-            meta_data.ticker = c_istr_synced(SHM_POOL, ticker, 0, NULL)
-        else:
-            meta_data.ticker = c_istr(SHM_POOL, ticker, 0, NULL)
-    else:
-        if MD_DEFAULT_ALLOCATOR.with_lock:
-            meta_data.ticker = c_istr_synced(HEAP_POOL, ticker, 0, NULL)
-        else:
-            meta_data.ticker = c_istr(HEAP_POOL, ticker, 0, NULL)
-
-    if not meta_data.ticker:
-        raise MemoryError('Failed to intern ticker string')
-
-    return market_data
 
 
 cdef inline void c_set_id(md_id* id_ptr, object id_value):
@@ -339,9 +283,25 @@ cdef class MarketData:
 
     def __copy__(self):
         cdef md_data_type dtype = self.header.meta_info.dtype
-        cdef md_variant* header = c_md_new(dtype, MD_DEFAULT_ALLOCATOR)
-        cdef size_t size = c_md_get_size(self.header.meta_info.dtype)
+        cdef md_variant* header = c_md_new(dtype, NULL, 0., NULL, MD_DEFAULT_ALLOCATOR)
+        if not header:
+            raise MemoryError(f'Failed to allocate shared memory for {self.c_dtype_name()}')
+        cdef size_t size = c_md_get_size(dtype)
+
+        # A full tick is born owning its books; keep them across the payload
+        # copy - the source's pointers are borrowed.
+        cdef md_orderbook* bid_slot = NULL
+        cdef md_orderbook* ask_slot = NULL
+        if dtype == md_data_type.DTYPE_TICK:
+            bid_slot = header.tick_data_full.bid
+            ask_slot = header.tick_data_full.ask
+
         memcpy(<void*> header, <void*> self.header, size)
+
+        if dtype == md_data_type.DTYPE_TICK:
+            header.tick_data_full.bid = bid_slot
+            header.tick_data_full.ask = ask_slot
+
         cdef MarketData instance = MarketData.c_from_header(header, True)
         (<object> instance).__dict__.update((<object> self).__dict__)
         return instance
@@ -388,7 +348,17 @@ cdef class MarketData:
 
     @staticmethod
     cdef inline const md_variant* c_from_bytes(bytes data):
-        return c_deserialize_buffer(<const char*> data)
+        cdef const md_variant* market_data = c_md_deserialize(
+            <const char*> data,
+            SHM_POOL if MD_DEFAULT_ALLOCATOR.with_shm else HEAP_POOL,
+            MD_DEFAULT_ALLOCATOR
+        )
+        if not market_data:
+            raise MemoryError('Failed to deserialize market data from bytes')
+        if not market_data.meta_info.ticker:
+            c_md_free(<md_variant*> market_data)
+            raise ValueError('Deserialized market data has null ticker string')
+        return market_data
 
     @staticmethod
     def buffer_size(md_data_type dtype):
