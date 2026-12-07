@@ -30,9 +30,10 @@ algo_engine/includes/
 # Test Artifacts
 tests/*/artifacts/
 tests/backtest/c_simmatch_ex_toolkit.c
-tests/exchange_profile/c_exchange_profile_linkage.c
-tests/c_state_access_toolkit.c
 tests/backtest/c_simmatch_toolkit.c
+tests/c_state_access_toolkit.c
+tests/exchange_profile/c_exchange_profile_linkage.c
+tests/market_data/c_md_free_toolkit.c
 
 # Macro Probing Cache
 macros.json
